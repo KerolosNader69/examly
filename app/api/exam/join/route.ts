@@ -7,7 +7,8 @@ import { getTrustedClientIp } from '@/lib/clientIp';
 import { normalizeExamLanguage } from '@/lib/examLanguage';
 import { examRecords, parseConsent } from '@/lib/consent';
 import { randomUUID } from 'node:crypto';
-import { admitNewSession, releaseSession, STUDENT_UNAVAILABLE_MESSAGE } from '@/lib/planEnforcement';
+import { admitNewSession, classifyExam, releaseSession } from '@/lib/planEnforcement';
+import { MESSAGES, SESSION_CAPS } from '@/lib/plans';
 import { getEnforcementDeps } from '@/lib/planEnforcementServer';
 
 export const dynamic = 'force-dynamic';
@@ -166,6 +167,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'This exam has no questions yet. Please contact your teacher.' }, { status: 400 });
     }
 
+    // Students never see plan, billing or cap details; the message follows the exam language.
+    const unavailable = MESSAGES.studentExamUnavailable[examPayload.language.startsWith('ar') ? 'ar' : 'en'];
+
+    // 4b. Session cap: a recorded (AI-graded) exam with more than SESSION_CAPS.maxQuestionsPerAiExam
+    //     questions in any variant starts no NEW sessions until the teacher edits it (the teacher
+    //     sees why on the exam page). Checked before any quota is consumed.
+    if (classifyExam(exam.exam_type) === 'ai' && maxQuestionCount > SESSION_CAPS.maxQuestionsPerAiExam) {
+      return NextResponse.json({ error: unavailable, code: 'exam_unavailable' }, { status: 403 });
+    }
+
     // 5. Teacher status + plan limits (lib/planEnforcement.ts). Only NEW sessions are gated: the
     //    resume path above returned already, so nobody already inside an exam is ever cut off.
     const { data: teacher, error: teacherError } = await supabaseAdmin
@@ -201,7 +212,7 @@ export async function POST(request: Request) {
         );
       }
       // Same message for every reason: students never see plan or billing details.
-      return NextResponse.json({ error: STUDENT_UNAVAILABLE_MESSAGE, code: 'exam_unavailable' }, { status: admit.httpStatus });
+      return NextResponse.json({ error: unavailable, code: 'exam_unavailable' }, { status: admit.httpStatus });
     }
 
     const { token, hash } = generateSessionToken();

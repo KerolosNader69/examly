@@ -1,4 +1,7 @@
 -- PROPOSAL ONLY - OPTIONAL - NOT APPLIED. Run only if you choose option B or C below.
+-- NOTE (plan-quotas-launch): only recorded AI exams are counted now (kind 'ai'; MCQ and essay
+-- are not), and period_start is the Africa/Cairo month start of the session (lifetime counting
+-- uses all rows). Adapt the template below accordingly before using it.
 --
 -- DEFAULT (option A, nothing to run): the ledger starts empty at the moment 002/003 are
 -- applied, so only sessions created AFTER that count. Existing teachers (the live DB had

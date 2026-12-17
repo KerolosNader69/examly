@@ -7,7 +7,7 @@ export function getEnforcementDeps(): EnforcementDeps {
     mode: getEnforcementMode(),
     rpc: async (fn, args) => {
       const { data, error } = await supabaseAdmin.rpc(fn, args);
-      return { data, error: error ? { message: error.message } : null };
+      return { data, error: error ? { message: error.message, code: error.code } : null };
     },
     logEvent: logEnforcementEvent,
   };

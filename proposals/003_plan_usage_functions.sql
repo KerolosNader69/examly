@@ -11,11 +11,16 @@
 -- grant_bonus_sessions  grant + audit_logs row in ONE transaction.
 -- usage_counts      aggregated numbers for the billing page / admin list.
 --
--- Period boundary: calendar month in UTC (p_period = 'month'); Free is a lifetime total
--- ('lifetime' -> period_start = epoch, never resets). Chosen because there is no billing
--- anchor yet (no payments) and "resets on the 1st (UTC)" is easy to explain and test.
+-- Period boundary: every row stores the start of its calendar month in p_time_zone (the app
+-- passes QUOTA_TIME_ZONE from lib/plans.ts, 'Africa/Cairo'). p_period = 'month' counts only
+-- the current month; p_period = 'lifetime' (Free one-time trial, FREE_QUOTA_MODE=lifetime)
+-- counts EVERY row of the teacher, whatever month it was stored in. So switching the Free
+-- mode in either direction never silently resets anyone's count.
 
 begin;
+
+-- Earlier draft had 8 parameters (no p_time_zone); drop it so only one signature exists.
+drop function if exists public.consume_session(uuid, uuid, text, integer, text, uuid, text, boolean);
 
 create or replace function public.consume_session(
     p_teacher_id  uuid,
@@ -25,7 +30,8 @@ create or replace function public.consume_session(
     p_period      text,             -- 'month' | 'lifetime'
     p_exam_id     uuid    default null,
     p_attempt_key text    default null,
-    p_enforce     boolean default true
+    p_enforce     boolean default true,
+    p_time_zone   text    default 'Africa/Cairo'
 ) returns jsonb
 language plpgsql
 security definer
@@ -64,14 +70,13 @@ begin
         return jsonb_build_object('status', 'duplicate');
     end if;
 
-    v_start := case p_period
-        when 'month' then date_trunc('month', now() at time zone 'utc') at time zone 'utc'
-        else 'epoch'::timestamptz
-    end;
+    -- Start of the current calendar month in p_time_zone (stored on every row).
+    v_start := date_trunc('month', now() at time zone p_time_zone) at time zone p_time_zone;
 
     select count(*) into v_used
       from public.teacher_session_usage
-     where teacher_id = p_teacher_id and kind = p_kind and period_start = v_start
+     where teacher_id = p_teacher_id and kind = p_kind
+       and (p_period = 'lifetime' or period_start = v_start)
        and released_at is null and source in ('plan', 'overage');
 
     if p_limit is null or v_used < p_limit then
@@ -144,26 +149,35 @@ begin
 end;
 $$;
 
--- Aggregated usage. Rows:
---   kind 'ai'|'mcq', source 'plan'|'overage'  -> only for the two periods asked (epoch + p_month_start)
---   kind 'ai', source 'bonus'                 -> all periods (period_start null)
---   kind 'grant'                              -> total granted sessions (n = sum)
+-- Aggregated usage. Rows (scope):
+--   kind 'ai'|'mcq', source 'plan'|'overage', scope 'month' -> rows stored for p_month_start
+--   kind 'ai'|'mcq', source 'plan'|'overage', scope 'all'   -> all rows (lifetime quota)
+--   kind 'ai', source 'bonus', scope 'all'                  -> bonus sessions used
+--   kind 'grant', source 'bonus', scope 'all'               -> total granted sessions (n = sum)
+-- The previous signature (returning period_start) is dropped first: a return type cannot change in place.
+drop function if exists public.usage_counts(uuid[], timestamptz);
 create or replace function public.usage_counts(p_teacher_ids uuid[], p_month_start timestamptz)
-returns table (teacher_id uuid, kind text, source text, period_start timestamptz, n bigint)
+returns table (teacher_id uuid, kind text, source text, scope text, n bigint)
 language sql security definer set search_path = public, pg_temp
 as $$
-    select u.teacher_id, u.kind, u.source, u.period_start, count(*)::bigint
+    select u.teacher_id, u.kind, u.source, 'month'::text, count(*)::bigint
       from public.teacher_session_usage u
      where u.teacher_id = any(p_teacher_ids) and u.released_at is null
-       and u.source in ('plan', 'overage') and u.period_start in ('epoch'::timestamptz, p_month_start)
-     group by 1, 2, 3, 4
+       and u.source in ('plan', 'overage') and u.period_start = p_month_start
+     group by 1, 2, 3
     union all
-    select u.teacher_id, u.kind, 'bonus', null::timestamptz, count(*)::bigint
+    select u.teacher_id, u.kind, u.source, 'all'::text, count(*)::bigint
+      from public.teacher_session_usage u
+     where u.teacher_id = any(p_teacher_ids) and u.released_at is null
+       and u.source in ('plan', 'overage')
+     group by 1, 2, 3
+    union all
+    select u.teacher_id, u.kind, 'bonus', 'all'::text, count(*)::bigint
       from public.teacher_session_usage u
      where u.teacher_id = any(p_teacher_ids) and u.released_at is null and u.source = 'bonus'
      group by 1, 2
     union all
-    select b.teacher_id, 'grant', 'bonus', null::timestamptz, sum(b.sessions)::bigint
+    select b.teacher_id, 'grant', 'bonus', 'all'::text, sum(b.sessions)::bigint
       from public.teacher_bonus_sessions b
      where b.teacher_id = any(p_teacher_ids)
      group by 1;
@@ -173,7 +187,7 @@ do $$
 declare f text;
 begin
     foreach f in array array[
-        'consume_session(uuid,uuid,text,integer,text,uuid,text,boolean)',
+        'consume_session(uuid,uuid,text,integer,text,uuid,text,boolean,text)',
         'release_session(uuid)',
         'grant_bonus_sessions(uuid,integer,text,text,text)',
         'usage_counts(uuid[],timestamptz)'
@@ -190,4 +204,4 @@ commit;
 --   drop function if exists public.usage_counts(uuid[], timestamptz);
 --   drop function if exists public.grant_bonus_sessions(uuid, integer, text, text, text);
 --   drop function if exists public.release_session(uuid);
---   drop function if exists public.consume_session(uuid, uuid, text, integer, text, uuid, text, boolean);
+--   drop function if exists public.consume_session(uuid, uuid, text, integer, text, uuid, text, boolean, text);

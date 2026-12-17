@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { currentMonthStartUtc } from '@/lib/planEnforcement';
+import { isUsageSchemaMissing, quotaMonthStart } from '@/lib/planEnforcement';
 import { buildUsage, type TeacherUsage, type UsageRow } from '@/lib/planUsage';
 
 /**
@@ -14,10 +14,13 @@ export async function loadUsageForTeachers(
   if (teachers.length === 0) return new Map();
   const { data, error } = await supabaseAdmin.rpc('usage_counts', {
     p_teacher_ids: teachers.map((t) => t.id),
-    p_month_start: currentMonthStartUtc(now).toISOString(),
+    p_month_start: quotaMonthStart(now).toISOString(),
   });
   if (error) {
-    console.error('usage_counts failed:', error.message);
+    console.error(
+      isUsageSchemaMissing(error) ? 'usage_counts missing (apply proposals/002 + 003)' : 'usage_counts failed:',
+      error.message
+    );
     return null;
   }
   const byTeacher = new Map<string, UsageRow[]>();

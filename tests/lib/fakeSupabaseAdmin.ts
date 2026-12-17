@@ -29,8 +29,11 @@ export const fakeDb: {
   failStorage: boolean;
   /** access token -> user id, for auth.getUser. */
   users: Record<string, string>;
-  /** rpc(name, args) handlers; unknown functions answer "rpc not mocked". */
-  rpcHandlers: Record<string, (args: Record<string, unknown>) => { data: unknown; error: { message: string } | null }>;
+  /**
+   * rpc(name, args) handlers. Unknown functions answer like PostgREST does for a function that
+   * is not installed (code PGRST202), e.g. the plan-usage functions before proposals/003 is applied.
+   */
+  rpcHandlers: Record<string, (args: Record<string, unknown>) => { data: unknown; error: { message: string; code?: string } | null }>;
   /** Every rpc call, in order. */
   rpcCalls: { fn: string; args: Record<string, unknown> }[];
 } = { tables: {}, uploads: [], objects: [], removed: [], failStorage: false, users: {}, rpcHandlers: {}, rpcCalls: [] };
@@ -158,7 +161,7 @@ export const supabaseAdmin = {
   rpc: async (fn: string, args: Record<string, unknown> = {}) => {
     fakeDb.rpcCalls.push({ fn, args });
     const h = fakeDb.rpcHandlers[fn];
-    return h ? h(args) : { data: null, error: { message: 'rpc not mocked' } };
+    return h ? h(args) : { data: null, error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache (rpc not mocked)` } };
   },
   auth: {
     getUser: async (token: string) => {
