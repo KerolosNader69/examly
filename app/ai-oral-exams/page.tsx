@@ -82,7 +82,7 @@ export default function AiOralExamsPage() {
                 </Button>
               </Link>
               <Link href="#how-it-works">
-                <Button variant="outline" className="w-full sm:w-auto text-base text-white border-light-mint/40 hover:bg-light-mint/10 px-8 py-4">
+                <Button variant="outline" className="w-full sm:w-auto text-base border-light-mint/40 hover:bg-bg-light px-8 py-4">
                   See How It Works
                 </Button>
               </Link>
