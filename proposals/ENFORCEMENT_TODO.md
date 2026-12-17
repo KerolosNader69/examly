@@ -1,17 +1,17 @@
-# Plan enforcement - remaining work (separate task, NOT started)
+# Plan enforcement: status
 
-`lib/plans.ts` defines the limits; only the **Telegram bot** gate is enforced
-today (`lib/telegram/bot.ts` -> `planHasFeature`, plus `/api/teacher/telegram`).
-Everything below is displayed only:
+Done (branch `feat/plan-quotas-launch`, see `lib/plans.ts` and `proposals/README.md`):
+- Session quota per teacher plan, enforced server-side at `/api/exam/join` (default `enforce`,
+  atomic per teacher, Africa/Cairo monthly reset, Free `monthly` or `lifetime`). Institutions (`enterprise`) are exempt.
+- Session caps for everyone: 10 questions per recorded exam, 90 s answers, 2 MB transcription audio,
+  2,048 grading output tokens, 20 MB legacy recording.
+- Feature gates: web PDF import (paid plans), class insights and the Telegram bot (Pro and above).
+  Shared daily PDF budget of 5 for web and Telegram.
+- Usage meter in the dashboard with the 80% / 100% warnings.
 
-1. **AI oral session counting** - no per-teacher usage counter exists. Needs a
-   defined counting point (one student attempt at an audio/video/AI-graded exam,
-   MCQ excluded), an idempotent increment, and a monthly reset (Free = one-time
-   30, never resets).
-2. **Session quota gate** - block or flag session start when a teacher's
-   allowance is exhausted (and decide: hard block vs. overage at the extra-session price).
-3. **Extra-session purchase / overage billing** - no payment system exists.
-4. **Free plan MCQ cap** - 100 students per MCQ exam is not checked at join/submit.
-5. **Billing page usage meter** - needs (1) first; page currently says usage is not shown.
-6. **Payments, invoices, plan changes** - plan changes are manual via /admin/teachers.
-7. **Apply `proposals/001_teachers_plan_status_checks.sql`** after checking existing rows.
+Not built (out of scope):
+- Payments, invoices, self-serve plan changes (plans are changed by an admin in /admin/teachers).
+- Buying extra sessions (admins can still grant bonus sessions; nothing is sold).
+- Institution plans, pricing or per-student limits.
+- AI-suggested essay scores (branch `fix/ai-data-minimisation-essay-grading`, flag-gated) are not
+  counted against the quota. Decide before enabling that flag.
