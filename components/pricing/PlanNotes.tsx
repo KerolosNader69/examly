@@ -1,20 +1,16 @@
 import React from 'react';
 import { MESSAGES, getFreeQuotaMode } from '@/lib/plans';
-import { ARABIC_TEXT, PRICING_CONTAINER } from './PlanCards';
+import { PRICING_CONTAINER } from './PlanCards';
 
 /**
- * The session definition, English then Arabic. The site has no language switch, so both are
- * shown, each in its own block with its own direction: same size, weight and line height.
+ * The session definition. The pricing page is English only; the Arabic version stays in
+ * lib/plans.ts (MESSAGES.sessionDefinition.ar) for the parts of the app that still show it.
  */
 export function SessionDefinition() {
-  const text = 'text-sm sm:text-base font-semibold leading-relaxed text-deep-teal dark:text-light-mint';
   return (
-    <div className="bg-primary-teal/10 border border-primary-teal/20 rounded-card p-4 sm:p-5 max-w-2xl mx-auto space-y-2">
-      <p dir="ltr" lang="en" className={`${text} text-left`}>
+    <div className="bg-primary-teal/10 border border-primary-teal/20 rounded-card p-4 sm:p-5 max-w-2xl mx-auto">
+      <p className="text-sm sm:text-base font-semibold leading-relaxed text-center text-deep-teal dark:text-light-mint">
         {MESSAGES.sessionDefinition.en}
-      </p>
-      <p dir="rtl" lang="ar" className={`${text} ${ARABIC_TEXT}`}>
-        {MESSAGES.sessionDefinition.ar}
       </p>
     </div>
   );
