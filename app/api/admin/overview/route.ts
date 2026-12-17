@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { ADMIN_SESSION_COOKIE, verifyAdminSession } from '@/lib/adminSession';
+import { PLAN_IDS, monthlyPriceForEstimate, normalizePlan, type PlanId } from '@/lib/plans';
 
 // TODO: Before production launch, run a cleanup script to clear all test data
 // (teachers, exams, student_sessions, audit_logs).
@@ -37,41 +38,34 @@ export async function GET() {
 
     if (activeErr) throw activeErr;
 
-    // 3. Count by Tier for MRR calculation & Tier breakdown chart
-    // TODO: Replace placeholder pricing values (free=0, basic=15, pro=29) with real finalized pricing before launch
-    const PLAN_PRICES: Record<string, number> = {
-      free: 0,
-      basic: 15,
-      pro: 29,
-    };
-
+    // 3. Count by Tier for MRR calculation & Tier breakdown chart.
+    // Prices come from lib/plans.ts. MRR is an ESTIMATE from assigned plans, not actual payments.
     const { data: teacherPlans, error: plansErr } = await supabaseAdmin
       .from('teachers')
       .select('plan, status');
 
     if (plansErr) throw plansErr;
 
-    let proCount = 0;
-    let basicCount = 0;
-    let freeCount = 0;
+    const counts: Record<PlanId, number> = { free: 0, basic: 0, pro: 0, enterprise: 0 };
     let calculatedMrr = 0;
 
     (teacherPlans || []).forEach((t) => {
-      const planKey = (t.plan || 'free').toLowerCase();
-      if (planKey === 'pro') proCount++;
-      else if (planKey === 'basic') basicCount++;
-      else freeCount++;
+      const planKey = normalizePlan(t.plan);
+      counts[planKey]++;
 
-      // Sum MRR for active paid subscriptions
-      if (t.status === 'active' && PLAN_PRICES[planKey]) {
-        calculatedMrr += PLAN_PRICES[planKey];
+      // Sum estimated MRR for active paid plans (free and custom/enterprise contribute 0)
+      if (t.status === 'active') {
+        calculatedMrr += monthlyPriceForEstimate(planKey);
       }
     });
 
     const total = totalTeachers || 0;
-    const proPct = total > 0 ? Math.round((proCount / total) * 100) : 0;
-    const basicPct = total > 0 ? Math.round((basicCount / total) * 100) : 0;
-    const freePct = total > 0 ? Math.max(0, 100 - proPct - basicPct) : 0;
+    const tierBreakdown = Object.fromEntries(
+      PLAN_IDS.map((id) => [
+        id,
+        { count: counts[id], percentage: total > 0 ? Math.round((counts[id] / total) * 100) : 0 },
+      ]),
+    ) as Record<PlanId, { count: number; percentage: number }>;
 
     // 4. System Health simple check (lightweight query to Supabase)
     const startTime = Date.now();
@@ -94,16 +88,13 @@ export async function GET() {
         activeSubscriptions: activeSubscriptions || 0,
         mrr: calculatedMrr,
         mrrIsEstimated: true,
+        mrrLabel: 'Estimated from assigned plans, not actual payments',
         systemHealth: {
           status: isDbConnected ? '100%' : 'Degraded',
           isOperational: isDbConnected,
           latencyMs: latency,
         },
-        tierBreakdown: {
-          pro: { count: proCount, percentage: proPct },
-          basic: { count: basicCount, percentage: basicPct },
-          free: { count: freeCount, percentage: freePct },
-        },
+        tierBreakdown,
         recentActivities: auditLogs || [],
       },
       {

@@ -29,7 +29,11 @@ export const fakeDb: {
   failStorage: boolean;
   /** access token -> user id, for auth.getUser. */
   users: Record<string, string>;
-} = { tables: {}, uploads: [], objects: [], removed: [], failStorage: false, users: {} };
+  /** rpc(name, args) handlers; unknown functions answer "rpc not mocked". */
+  rpcHandlers: Record<string, (args: Record<string, unknown>) => { data: unknown; error: { message: string } | null }>;
+  /** Every rpc call, in order. */
+  rpcCalls: { fn: string; args: Record<string, unknown> }[];
+} = { tables: {}, uploads: [], objects: [], removed: [], failStorage: false, users: {}, rpcHandlers: {}, rpcCalls: [] };
 
 export function resetFakeDb(tables: Record<string, Row[]>, extra: { objects?: string[]; users?: Record<string, string> } = {}) {
   fakeDb.tables = structuredClone(tables);
@@ -38,6 +42,8 @@ export function resetFakeDb(tables: Record<string, Row[]>, extra: { objects?: st
   fakeDb.removed = [];
   fakeDb.failStorage = false;
   fakeDb.users = { ...(extra.users ?? {}) };
+  fakeDb.rpcHandlers = {};
+  fakeDb.rpcCalls = [];
 }
 
 const missing = (table: string, column: string) => ({
@@ -149,7 +155,11 @@ const storageError = { data: null, error: { message: 'storage unavailable' } };
 
 export const supabaseAdmin = {
   from: (table: string) => new Query(table),
-  rpc: async () => ({ data: null, error: { message: 'rpc not mocked' } }),
+  rpc: async (fn: string, args: Record<string, unknown> = {}) => {
+    fakeDb.rpcCalls.push({ fn, args });
+    const h = fakeDb.rpcHandlers[fn];
+    return h ? h(args) : { data: null, error: { message: 'rpc not mocked' } };
+  },
   auth: {
     getUser: async (token: string) => {
       const id = fakeDb.users[token];

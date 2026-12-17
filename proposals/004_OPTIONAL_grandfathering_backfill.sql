@@ -1,0 +1,36 @@
+-- PROPOSAL ONLY - OPTIONAL - NOT APPLIED. Run only if you choose option B or C below.
+--
+-- DEFAULT (option A, nothing to run): the ledger starts empty at the moment 002/003 are
+-- applied, so only sessions created AFTER that count. Existing teachers (the live DB had
+-- ~63 sessions) are not punished; a Free teacher gets the full one-time 30 from that date.
+--
+-- Option B - count history from a cut-off date (ledger rows for sessions since :cutoff):
+--   Fair for monthly plans (counts this month's earlier sessions), but a Free teacher who
+--   already used their 30 would be blocked immediately.
+-- Option C - count ALL history for Free only (strict lifetime reading). Most literal, most
+--   punishing; test teacher accounts would also be affected.
+--
+-- Option B template (edit :cutoff, review the SELECT first, then run the INSERT):
+--
+-- select e.teacher_id, ss.id, e.exam_type, ss.started_at
+--   from public.student_sessions ss join public.exams e on e.id = ss.exam_id
+--  where ss.started_at >= timestamptz '2026-12-01 00:00:00+00'
+--    and coalesce(e.exam_type, 'audio') in ('audio', 'video', 'audio_video', 'mcq');
+--
+-- begin;
+-- insert into public.teacher_session_usage (teacher_id, session_id, exam_id, kind, source, period_start, created_at)
+-- select e.teacher_id, ss.id, e.id,
+--        case when coalesce(e.exam_type,'audio') = 'mcq' then 'mcq' else 'ai' end,
+--        'plan',
+--        case when t.plan = 'free' or coalesce(e.exam_type,'audio') = 'mcq' then 'epoch'::timestamptz
+--             else date_trunc('month', ss.started_at at time zone 'utc') at time zone 'utc' end,
+--        ss.started_at
+--   from public.student_sessions ss
+--   join public.exams e on e.id = ss.exam_id
+--   join public.teachers t on t.id = e.teacher_id
+--  where ss.started_at >= timestamptz '2026-12-01 00:00:00+00'
+--    and coalesce(e.exam_type, 'audio') in ('audio', 'video', 'audio_video', 'mcq')
+-- on conflict (session_id) do nothing;
+-- commit;
+--
+-- Rollback: delete from public.teacher_session_usage where created_at < <migration time>;

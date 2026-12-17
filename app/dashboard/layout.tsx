@@ -7,6 +7,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { getUser, clearUser, setUser } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { authedFetch } from '@/lib/authedFetch';
+import { PLANS, normalizePlan } from '@/lib/plans';
+import UsageBanner from '@/components/dashboard/UsageBanner';
 
 interface NotificationItem {
   id: string;
@@ -143,7 +145,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         const name = teacherData?.name || authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Teacher';
         const email = authUser.email || '';
-        const plan = teacherData?.plan || 'free';
+        const plan = normalizePlan(teacherData?.plan);
 
         if (isMounted) {
           const userObj: { name: string; email: string; role: 'teacher' | 'student' } = { name, email, role: 'teacher' };
@@ -240,11 +242,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         });
 
         // 4. Billing (only show if teacher plan is NOT 'free')
-        if (plan && plan.toLowerCase() !== 'free') {
+        if (plan !== 'free') {
           const notifId = `billing-${authUser.id}-${plan}`;
           realNotifs.push({
             id: notifId,
-            title: `Your ${plan.toUpperCase()} plan is currently active`,
+            title: `Your ${PLANS[plan].name.en.toUpperCase()} plan is currently active`,
             category: 'Billing',
             time: 'Active',
             unread: !readIds.has(notifId),
@@ -628,6 +630,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* Page Content */}
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-10 py-8">
+          <UsageBanner />
           {children}
         </main>
       </div>

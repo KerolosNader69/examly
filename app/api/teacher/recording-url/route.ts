@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { getUserFromRequest } from '@/lib/serverAuth';
+import { getTeacherFromRequest } from '@/lib/serverAuth';
 import { isUuid, recordingPathFromStored } from '@/lib/examPublic';
 import { isRecordingPathFor } from '@/lib/mediaCapture';
 
@@ -15,14 +15,15 @@ const noStore = { 'Cache-Control': 'no-store' };
  * With questionId: the recording of that one answer (question_results[questionId].recordingPath,
  * uploaded per question). Without: the legacy combined recording (recording_url).
  *
- * Teacher-only. Verifies the caller's Supabase access token, checks that the
+ * Teacher-only (suspended teachers are refused). Verifies the caller's Supabase access token, checks that the
  * session belongs to an exam the caller owns, then returns a 60-minute signed URL
  * for the recording in the private "exam-recordings" bucket.
  * Unknown session and "not your exam" both return 404 so ids can't be probed.
  */
 export async function GET(request: Request) {
-  const user = await getUserFromRequest(request);
-  if (!user) {
+  // Teacher-gated (existing, non-suspended teacher row), like the other teacher routes.
+  const teacher = await getTeacherFromRequest(request);
+  if (!teacher) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: noStore });
   }
 
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
     const exam = session?.exams as { teacher_id?: string } | { teacher_id?: string }[] | null | undefined;
     const ownerId = Array.isArray(exam) ? exam[0]?.teacher_id : exam?.teacher_id;
 
-    if (!session || !ownerId || ownerId !== user.id) {
+    if (!session || !ownerId || ownerId !== teacher.teacherId) {
       return NextResponse.json({ error: 'Not found' }, { status: 404, headers: noStore });
     }
 
