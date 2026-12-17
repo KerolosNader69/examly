@@ -23,6 +23,7 @@ const config: Config = {
       fontFamily: {
         poppins: ['var(--font-poppins)', 'sans-serif'],
         inter: ['var(--font-inter)', 'sans-serif'],
+        arabic: ['var(--font-arabic)', 'Tahoma', 'sans-serif'],
       },
       borderRadius: {
         'card': '12px',

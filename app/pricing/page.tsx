@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
-import PlanCards from '@/components/pricing/PlanCards';
+import PlanCards, { PRICING_CONTAINER } from '@/components/pricing/PlanCards';
 import PlanNotes, { SessionDefinition } from '@/components/pricing/PlanNotes';
 import { PLANS, describeSessionQuota, formatEgp } from '@/lib/plans';
 import ScrollReveal from '@/components/ui/ScrollReveal';
@@ -32,7 +32,7 @@ export default function PricingPage() {
       <Header />
       <main>
         <section className="py-20 px-4 sm:px-6 lg:px-8">
-          <div className="max-w-7xl mx-auto">
+          <div className={PRICING_CONTAINER}>
             <ScrollReveal>
               <div className="text-center mb-12">
                 <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-light-mint/20 border border-primary-teal/30 mb-6">
@@ -59,7 +59,7 @@ export default function PricingPage() {
             <PlanNotes />
 
             {/* FAQ */}
-            <div className="max-w-3xl mx-auto mt-24">
+            <div className="mt-24">
               <h2 className="text-3xl font-bold font-poppins text-deep-teal dark:text-white text-center mb-10">
                 Frequently Asked Questions
               </h2>

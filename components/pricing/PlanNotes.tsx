@@ -1,12 +1,19 @@
 import React from 'react';
 import { MESSAGES, getFreeQuotaMode } from '@/lib/plans';
+import { ARABIC_TEXT, PRICING_CONTAINER } from './PlanCards';
 
-/** The session definition (EN + AR). Shown near the top of /pricing and the landing pricing section. */
+/**
+ * The session definition, English then Arabic. The site has no language switch, so both are
+ * shown, each in its own block with its own direction: same size, weight and line height.
+ */
 export function SessionDefinition() {
+  const text = 'text-sm sm:text-base font-semibold leading-relaxed text-deep-teal dark:text-light-mint';
   return (
-    <div className="bg-primary-teal/10 border border-primary-teal/20 rounded-card p-4 text-center max-w-2xl mx-auto space-y-1">
-      <p className="text-sm font-semibold text-deep-teal dark:text-light-mint">{MESSAGES.sessionDefinition.en}</p>
-      <p className="text-sm font-semibold text-deep-teal dark:text-light-mint" dir="rtl" lang="ar">
+    <div className="bg-primary-teal/10 border border-primary-teal/20 rounded-card p-4 sm:p-5 max-w-2xl mx-auto space-y-2">
+      <p dir="ltr" lang="en" className={`${text} text-left`}>
+        {MESSAGES.sessionDefinition.en}
+      </p>
+      <p dir="rtl" lang="ar" className={`${text} ${ARABIC_TEXT}`}>
         {MESSAGES.sessionDefinition.ar}
       </p>
     </div>
@@ -17,7 +24,7 @@ export function SessionDefinition() {
 export default function PlanNotes() {
   const freeLifetime = getFreeQuotaMode() === 'lifetime';
   return (
-    <div className="max-w-4xl mx-auto mt-12 grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
+    <div className={`${PRICING_CONTAINER} mt-12 grid grid-cols-1 md:grid-cols-2 gap-4 text-left`}>
       <div className="bg-primary-teal/10 border border-primary-teal/20 rounded-card p-5">
         <h3 className="font-semibold font-poppins text-deep-teal dark:text-light-mint mb-1">What counts as a session?</h3>
         <p className="text-sm text-text-dark/80 dark:text-light-mint/80">
