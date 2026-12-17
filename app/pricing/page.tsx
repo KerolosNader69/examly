@@ -3,15 +3,15 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import PlanCards from '@/components/pricing/PlanCards';
-import PlanNotes from '@/components/pricing/PlanNotes';
-import { PLANS, EXTRA_SESSION_PRICE, ENTERPRISE_SESSION_PRICE_RANGE, formatMoney } from '@/lib/plans';
+import PlanNotes, { SessionDefinition } from '@/components/pricing/PlanNotes';
+import { PLANS, describeSessionQuota, formatEgp } from '@/lib/plans';
 import ScrollReveal from '@/components/ui/ScrollReveal';
 import type { Metadata } from 'next';
 import { getBreadcrumbSchema } from '@/lib/schema';
 
 export const metadata: Metadata = {
   title: 'Pricing & Plans',
-  description: `Simple, transparent pricing for AI-powered oral exams. Free trial, then from ${formatMoney(PLANS.basic.priceMonthly ?? 0)} per month.`,
+  description: `Simple, transparent pricing for AI-powered oral exams. Free plan, then from ${formatEgp(PLANS.starter.priceMonthlyEgp ?? 0)} per month.`,
   alternates: {
     canonical: '/pricing',
   },
@@ -41,9 +41,17 @@ export default function PricingPage() {
                 <h1 className="text-4xl md:text-5xl font-bold font-poppins text-deep-teal dark:text-white mb-4">
                   Simple, Transparent Pricing
                 </h1>
-                <p className="text-lg text-text-dark/70 dark:text-light-mint/70 max-w-2xl mx-auto">
-                  Plans are priced per month by the number of AI oral sessions you need. MCQ exams are never counted as sessions.
+                <p className="text-lg text-text-dark/70 dark:text-light-mint/70 max-w-2xl mx-auto mb-6">
+                  Teacher plans are priced per month by the number of sessions you need.
                 </p>
+                <div className="space-y-3">
+                  <SessionDefinition />
+                  <div className="bg-primary-teal/10 border border-primary-teal/20 rounded-card p-4 text-center max-w-2xl mx-auto">
+                    <p className="text-sm font-semibold text-deep-teal dark:text-light-mint">
+                      💡 All teachers get immediate free access. Contact our sales team for custom institutional deployments.
+                    </p>
+                  </div>
+                </div>
               </div>
             </ScrollReveal>
 
@@ -59,23 +67,23 @@ export default function PricingPage() {
                 {[
                   {
                     q: 'Do I need a credit card for the free plan?',
-                    a: `No. The Free plan includes a one-time trial of ${PLANS.free.includedAiSessions} AI oral sessions (not monthly) and requires no payment details.`,
+                    a: `No. The Free plan includes ${describeSessionQuota('free')} and requires no payment details.`,
                   },
                   {
-                    q: 'What counts as an AI oral session?',
-                    a: 'One student attempt at an audio, video or AI-graded exam. MCQ attempts are not counted.',
+                    q: 'What counts as a session?',
+                    a: 'One student taking one recorded (audio or video) exam. Retaking an exam counts as a new session. MCQ and essay exams do not use sessions.',
                   },
                   {
                     q: 'How do I upgrade or change plan?',
                     a: 'Online payment is not available yet. Contact us and we will switch your plan manually.',
                   },
                   {
-                    q: 'What happens when I run out of AI sessions?',
-                    a: `You can upgrade to a bigger plan, or add extra AI sessions at ${formatMoney(EXTRA_SESSION_PRICE)} each. Contact us to arrange it.`,
+                    q: 'What happens when I run out of sessions?',
+                    a: 'New students cannot start recorded exams until your sessions reset on the 1st of the month (Cairo time) or you upgrade. Students who already started can finish. You are warned in your dashboard at 80%.',
                   },
                   {
-                    q: 'Is there a discount for schools and universities?',
-                    a: `Yes. The Enterprise / Institutions plan uses custom pricing, with volume pricing of ${formatMoney(ENTERPRISE_SESSION_PRICE_RANGE.min)} to ${formatMoney(ENTERPRISE_SESSION_PRICE_RANGE.max)} per AI session. Contact our sales team for a quote.`,
+                    q: 'Is there a discount for schools?',
+                    a: 'Yes! The Schools & Universities plan is designed for schools and institutions with custom volume pricing. Contact our sales team for a quote.',
                   },
                 ].map((faq, i) => (
                   <ScrollReveal key={i}>

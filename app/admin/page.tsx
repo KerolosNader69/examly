@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { PLANS, formatPlanPrice } from '@/lib/plans';
+import { PLANS, PLAN_IDS, formatPlanPrice, type PlanId } from '@/lib/plans';
 
 // TODO: Note for pre-launch cleanup: clear all ~45 test teacher records, exams, student_sessions, audit_logs before production launch.
 
@@ -26,12 +26,7 @@ interface AdminOverviewData {
     isOperational: boolean;
     latencyMs: number;
   };
-  tierBreakdown: {
-    pro: { count: number; percentage: number };
-    basic: { count: number; percentage: number };
-    free: { count: number; percentage: number };
-    enterprise: { count: number; percentage: number };
-  };
+  tierBreakdown: Record<PlanId, { count: number; percentage: number }>;
   recentActivities: AuditLogRow[];
 }
 
@@ -363,69 +358,25 @@ export default function AdminOverviewPage() {
             </h3>
 
             <div className="space-y-3 text-xs">
-              {/* Pro Plan */}
-              <div className="space-y-1">
-                <div className="flex justify-between font-semibold">
-                  <span className="text-text-dark/70 dark:text-light-mint/70">{PLANS.pro.name.en} Plan ({formatPlanPrice('pro')}/mo)</span>
-                  <span className="font-mono text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.pro?.count ?? 0} teachers ({data?.tierBreakdown?.pro?.percentage ?? 0}%)
-                  </span>
-                </div>
-                <div className="h-2 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary-teal transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.pro?.percentage ?? 0}%` }}
-                  ></div>
-                </div>
-              </div>
-
-              {/* Basic Plan */}
-              <div className="space-y-1 pt-1">
-                <div className="flex justify-between font-semibold">
-                  <span className="text-text-dark/70 dark:text-light-mint/70">{PLANS.basic.name.en} Plan ({formatPlanPrice('basic')}/mo)</span>
-                  <span className="font-mono text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.basic?.count ?? 0} teachers ({data?.tierBreakdown?.basic?.percentage ?? 0}%)
-                  </span>
-                </div>
-                <div className="h-2 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gold-accent transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.basic?.percentage ?? 0}%` }}
-                  ></div>
-                </div>
-              </div>
-
-              {/* Free Tier */}
-              <div className="space-y-1 pt-1">
-                <div className="flex justify-between font-semibold">
-                  <span className="text-text-dark/70 dark:text-light-mint/70">{PLANS.free.name.en} Tier</span>
-                  <span className="font-mono text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.free?.count ?? 0} teachers ({data?.tierBreakdown?.free?.percentage ?? 0}%)
-                  </span>
-                </div>
-                <div className="h-2 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gray-400 transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.free?.percentage ?? 0}%` }}
-                  ></div>
-                </div>
-              </div>
-
-              {/* Enterprise Tier */}
-              <div className="space-y-1 pt-1">
-                <div className="flex justify-between font-semibold">
-                  <span className="text-text-dark/70 dark:text-light-mint/70">{PLANS.enterprise.name.en} (custom)</span>
-                  <span className="font-mono text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.enterprise?.count ?? 0} accounts ({data?.tierBreakdown?.enterprise?.percentage ?? 0}%)
-                  </span>
-                </div>
-                <div className="h-2 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-deep-teal transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.enterprise?.percentage ?? 0}%` }}
-                  ></div>
-                </div>
-              </div>
+              {PLAN_IDS.map((id) => {
+                const tier = data?.tierBreakdown?.[id];
+                const priced = (PLANS[id].priceMonthlyEgp ?? 0) > 0;
+                return (
+                  <div key={id} className="space-y-1 pt-1">
+                    <div className="flex justify-between font-semibold">
+                      <span className="text-text-dark/70 dark:text-light-mint/70">
+                        {PLANS[id].name.en} ({formatPlanPrice(id)}{priced ? '/mo' : ''})
+                      </span>
+                      <span className="font-mono text-deep-teal dark:text-white">
+                        {tier?.count ?? 0} {id === 'enterprise' ? 'accounts' : 'teachers'} ({tier?.percentage ?? 0}%)
+                      </span>
+                    </div>
+                    <div className="h-2 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
+                      <div className="h-full bg-primary-teal transition-all duration-500" style={{ width: `${tier?.percentage ?? 0}%` }}></div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

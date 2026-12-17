@@ -7,25 +7,31 @@ import { supabase } from '@/lib/supabase';
 import { useTeacherUsage } from '@/components/dashboard/UsageBanner';
 import type { Meter } from '@/lib/planUsage';
 import {
+  MESSAGES,
   PLANS,
-  EXTRA_SESSION_PRICE,
-  SESSION_DEFINITION,
-  describeIncludedSessions,
-  describeMcqLimit,
-  formatMoney,
+  UPGRADE_HREF,
+  describeSessionQuota,
   formatPlanPrice,
   normalizePlan,
   planHasFeature,
   planPricePeriod,
+  type PlanFeature,
   type PlanId,
 } from '@/lib/plans';
 
 const BADGE_COLOR: Record<PlanId, 'gray' | 'teal' | 'gold' | 'green'> = {
   free: 'gray',
-  basic: 'teal',
+  starter: 'teal',
   pro: 'gold',
+  business: 'gold',
   enterprise: 'green',
 };
+
+const FEATURE_ROWS: [PlanFeature, string][] = [
+  ['webPdfImport', 'Import questions from a PDF or Word file'],
+  ['classInsights', 'AI class insights'],
+  ['telegramBot', 'Telegram bot (create MCQ exams from a PDF)'],
+];
 
 function UsageMeter({ label, m, hint }: { label: string; m: Meter; hint?: string }) {
   const cap = m.limit === null ? null : m.limit + m.bonusGranted;
@@ -47,9 +53,11 @@ function UsageMeter({ label, m, hint }: { label: string; m: Meter; hint?: string
         </div>
       )}
       <p className="text-xs text-text-dark/60 dark:text-light-mint/60">
-        {m.remaining === null ? 'Volume agreed per contract.' : `${m.remaining} remaining`}
+        {m.remaining === null ? 'No session limit.' : `${m.remaining} remaining`}
         {m.bonusGranted > 0 ? ` (includes ${m.bonusGranted} bonus sessions granted by our team)` : ''}
-        {m.resetsAt ? ` · resets ${new Date(m.resetsAt).toISOString().slice(0, 10)} (UTC)` : ''}
+        {m.resetsAt
+          ? ` · resets ${new Date(m.resetsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Cairo' })} (Cairo time)`
+          : ''}
         {hint ? ` · ${hint}` : ''}
       </p>
     </div>
@@ -122,30 +130,30 @@ export default function TeacherBillingPage() {
             </div>
 
             <ul className="space-y-2 border-t border-gray-100 dark:border-white/10 pt-5 text-sm text-text-dark/80 dark:text-light-mint/80">
-              <li>✓ {describeIncludedSessions(planId)}</li>
-              <li>✓ {describeMcqLimit(planId)}</li>
-              <li>
-                {planHasFeature(planId, 'telegramBot') ? '✓' : '✗'} Telegram bot (create MCQ exams from a PDF)
-              </li>
-              {planId !== 'free' && planId !== 'enterprise' && (
-                <li>✓ Extra AI sessions: {formatMoney(EXTRA_SESSION_PRICE)} each</li>
-              )}
+              <li>✓ {describeSessionQuota(planId)}</li>
+              {FEATURE_ROWS.map(([f, label]) => (
+                <li key={f}>
+                  {planHasFeature(planId, f) ? '✓' : '✗'} {label}
+                </li>
+              ))}
             </ul>
 
-            <p className="text-xs text-text-dark/60 dark:text-light-mint/60 leading-relaxed">
-              {SESSION_DEFINITION.en}
-            </p>
+            <div className="text-xs text-text-dark/60 dark:text-light-mint/60 leading-relaxed space-y-0.5">
+              <p>{MESSAGES.sessionDefinition.en}</p>
+              <p dir="rtl" lang="ar">
+                {MESSAGES.sessionDefinition.ar}
+              </p>
+            </div>
 
             <div className="rounded-card border border-gray-200 dark:border-white/10 p-4 space-y-4">
               <h2 className="text-sm font-bold font-poppins text-deep-teal dark:text-white">Usage</h2>
               {usageData?.mode && usageData.mode !== 'off' && usageData.usage ? (
                 <>
                   <UsageMeter
-                    label="AI oral sessions"
+                    label="Sessions"
                     m={usageData.usage.ai}
                     hint={usageData.usage.ai.period === 'lifetime' ? 'one-time trial, never resets' : undefined}
                   />
-                  {usageData.usage.mcq && <UsageMeter label="MCQ students (lifetime)" m={usageData.usage.mcq} />}
                   {usageData.mode === 'shadow' && (
                     <p className="text-xs text-text-dark/60 dark:text-light-mint/60">
                       Usage is being tracked. Limits are not enforced yet.
@@ -171,19 +179,18 @@ export default function TeacherBillingPage() {
                 </>
               ) : (
                 <p className="text-xs text-text-dark/70 dark:text-light-mint/70">
-                  {usageData ? 'Usage tracking is not active yet.' : 'Loading usage…'}
+                  {usageData ? 'Usage is not available right now.' : 'Loading usage…'}
                 </p>
               )}
             </div>
 
             <p className="text-xs text-text-dark/60 dark:text-light-mint/60">
-              Invoices and online payment are not available yet. Plan changes and extra sessions are handled
-              manually by our team.
+              Invoices and online payment are not available yet. Plan changes are handled manually by our team.
             </p>
 
             <div className="pt-1">
               <Link
-                href="/contact?subject=sales"
+                href={UPGRADE_HREF}
                 className="inline-flex items-center justify-center px-6 py-3 rounded-card bg-primary-teal text-white font-semibold text-sm shadow-sm hover:bg-primary-teal/90 transition-all"
               >
                 Contact us to upgrade

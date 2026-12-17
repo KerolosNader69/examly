@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
-import { PLANS, formatPlanPrice } from '@/lib/plans';
+import { PLANS, PLAN_IDS, formatPlanPrice, type PlanId } from '@/lib/plans';
 
 // Plan prices and the AI cost estimate come from lib/plans.ts (via /api/admin/financial-reports).
 
@@ -11,6 +11,7 @@ interface FinancialData {
   totalTeachers: number;
   activePaidCount: number;
   mrr: number;
+  mrrEgp: number;
   mrrLabel: string;
   arr: number;
   arpu: number;
@@ -24,12 +25,7 @@ interface FinancialData {
     netMonthlyProfit: number;
     profitMarginPct: number;
   };
-  tierBreakdown: {
-    pro: { count: number; percentage: number; monthlyRevenue: number };
-    basic: { count: number; percentage: number; monthlyRevenue: number };
-    free: { count: number; percentage: number; monthlyRevenue: number };
-    enterprise: { count: number; percentage: number; monthlyRevenue: number };
-  };
+  tierBreakdown: Record<PlanId, { count: number; percentage: number; monthlyRevenue: number; monthlyRevenueEgp: number }>;
 }
 
 export default function AdminFinancialReportsPage() {
@@ -117,7 +113,7 @@ export default function AdminFinancialReportsPage() {
         <div className="flex items-center gap-2.5">
           <span className="text-base">🏷️</span>
           <div>
-            <span className="font-bold">Estimated Financial Metrics:</span> MRR is estimated from assigned plans ({PLANS.free.name.en} = {formatPlanPrice('free')}, {PLANS.basic.name.en} = {formatPlanPrice('basic')}/mo, {PLANS.pro.name.en} = {formatPlanPrice('pro')}/mo; Enterprise is custom and counted as $0), not from actual payments. AI costs use a planning estimate of {formatUSD(data?.aiOperatingCost?.costPerSession ?? 0)} per completed oral session.
+            <span className="font-bold">Estimated Financial Metrics:</span> MRR is estimated from assigned plans (prices in EGP, converted with each plan&apos;s approximate USD price; {PLANS.enterprise.name.en} is custom and counted as 0), not from actual payments. AI cost is an ESTIMATE of {formatUSD(data?.aiOperatingCost?.costPerSession ?? 0)} per completed session (typical Deepgram + Gemini cost), not exact billing.
           </div>
         </div>
         <span className="px-2.5 py-1 rounded bg-amber-100 dark:bg-amber-900/60 font-mono text-[10px] font-bold uppercase whitespace-nowrap">
@@ -135,6 +131,9 @@ export default function AdminFinancialReportsPage() {
           <p className="text-3xl font-extrabold font-poppins text-deep-teal dark:text-white">
             {loading ? '...' : formatUSD(data?.mrr || 0)}
           </p>
+          <p className="text-[11px] text-text-dark/60 dark:text-light-mint/60 font-mono">
+            {(data?.mrrEgp || 0).toLocaleString('en-US')} EGP / month
+          </p>
           <div className="flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
             <span>🏷️ {data?.mrrLabel || 'Estimated from assigned plans, not actual payments'}</span>
           </div>
@@ -149,7 +148,7 @@ export default function AdminFinancialReportsPage() {
             {loading ? '...' : formatUSD(data?.aiOperatingCost?.estimatedTotalCost || 0)}
           </p>
           <p className="text-[11px] text-text-dark/60 dark:text-light-mint/60 font-mono">
-            {data?.aiOperatingCost?.totalCompletedSessions || 0} completed oral sessions ({formatUSD(data?.aiOperatingCost?.costPerSession ?? 0)}/sess)
+            {data?.aiOperatingCost?.totalCompletedSessions || 0} completed sessions × {formatUSD(data?.aiOperatingCost?.costPerSession ?? 0)} (estimate)
           </p>
         </div>
 
@@ -204,97 +203,37 @@ export default function AdminFinancialReportsPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              {/* Pro Tier */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-deep-teal dark:text-white flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-gold-accent inline-block"></span>
-                    {PLANS.pro.name.en} Plan ({formatPlanPrice('pro')}/month)
-                  </span>
-                  <span className="font-mono font-bold text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.pro?.count || 0} teachers • <span className="text-gold-accent">{formatUSD(data?.tierBreakdown?.pro?.monthlyRevenue || 0)} MRR</span>
-                  </span>
-                </div>
-                <div className="h-3 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gold-accent rounded-full transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.pro?.percentage || 0}%` }}
-                  ></div>
-                </div>
-                <div className="flex justify-between text-[11px] text-text-dark/50 dark:text-light-mint/50 font-mono">
-                  <span>{data?.tierBreakdown?.pro?.percentage || 0}% of subscriber base</span>
-                  <span>Highest tier contribution</span>
-                </div>
-              </div>
-
-              {/* Basic Tier */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-deep-teal dark:text-white flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-primary-teal inline-block"></span>
-                    {PLANS.basic.name.en} Plan ({formatPlanPrice('basic')}/month)
-                  </span>
-                  <span className="font-mono font-bold text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.basic?.count || 0} teachers • <span className="text-primary-teal">{formatUSD(data?.tierBreakdown?.basic?.monthlyRevenue || 0)} MRR</span>
-                  </span>
-                </div>
-                <div className="h-3 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary-teal rounded-full transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.basic?.percentage || 0}%` }}
-                  ></div>
-                </div>
-                <div className="flex justify-between text-[11px] text-text-dark/50 dark:text-light-mint/50 font-mono">
-                  <span>{data?.tierBreakdown?.basic?.percentage || 0}% of subscriber base</span>
-                  <span>Standard tier contribution</span>
-                </div>
-              </div>
-
-              {/* Free Tier */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-deep-teal dark:text-white flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-gray-400 inline-block"></span>
-                    {PLANS.free.name.en} Tier ({formatPlanPrice('free')})
-                  </span>
-                  <span className="font-mono font-bold text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.free?.count || 0} teachers • <span className="text-gray-400">$0.00 MRR</span>
-                  </span>
-                </div>
-                <div className="h-3 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gray-400 rounded-full transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.free?.percentage || 0}%` }}
-                  ></div>
-                </div>
-                <div className="flex justify-between text-[11px] text-text-dark/50 dark:text-light-mint/50 font-mono">
-                  <span>{data?.tierBreakdown?.free?.percentage || 0}% of subscriber base</span>
-                  <span>Trial / Free user pool</span>
-                </div>
-              </div>
-
-              {/* Enterprise Tier */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-deep-teal dark:text-white flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-deep-teal inline-block"></span>
-                    {PLANS.enterprise.name.en} ({formatPlanPrice('enterprise')} pricing)
-                  </span>
-                  <span className="font-mono font-bold text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.enterprise?.count || 0} accounts • <span className="text-gray-400">not in MRR estimate</span>
-                  </span>
-                </div>
-                <div className="h-3 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-deep-teal rounded-full transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.enterprise?.percentage || 0}%` }}
-                  ></div>
-                </div>
-                <div className="flex justify-between text-[11px] text-text-dark/50 dark:text-light-mint/50 font-mono">
-                  <span>{data?.tierBreakdown?.enterprise?.percentage || 0}% of subscriber base</span>
-                  <span>Contracts are negotiated individually</span>
-                </div>
-              </div>
+              {PLAN_IDS.map((id) => {
+                const tier = data?.tierBreakdown?.[id];
+                const priced = PLANS[id].priceMonthlyEgp !== null && (PLANS[id].priceMonthlyEgp ?? 0) > 0;
+                return (
+                  <div key={id} className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-deep-teal dark:text-white flex items-center gap-2">
+                        <span className="w-3 h-3 rounded-full bg-primary-teal inline-block"></span>
+                        {PLANS[id].name.en} ({formatPlanPrice(id)}{priced ? '/month' : ''})
+                      </span>
+                      <span className="font-mono font-bold text-deep-teal dark:text-white">
+                        {tier?.count || 0} {id === 'enterprise' ? 'accounts' : 'teachers'} •{' '}
+                        <span className="text-primary-teal">
+                          {priced
+                            ? `${(tier?.monthlyRevenueEgp || 0).toLocaleString('en-US')} EGP ≈ ${formatUSD(tier?.monthlyRevenue || 0)} MRR`
+                            : 'not in MRR estimate'}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-3 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-primary-teal rounded-full transition-all duration-500"
+                        style={{ width: `${tier?.percentage || 0}%` }}
+                      ></div>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-text-dark/50 dark:text-light-mint/50 font-mono">
+                      <span>{tier?.percentage || 0}% of subscriber base</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -325,7 +264,7 @@ export default function AdminFinancialReportsPage() {
               <div>
                 <p className="font-bold">Deepgram & Gemini AI Operating Cost</p>
                 <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5 font-mono">
-                  {data?.aiOperatingCost?.totalCompletedSessions || 0} completed oral sessions × {formatUSD(data?.aiOperatingCost?.costPerSession ?? 0)}
+                  {data?.aiOperatingCost?.totalCompletedSessions || 0} completed sessions × {formatUSD(data?.aiOperatingCost?.costPerSession ?? 0)} (estimate)
                 </p>
               </div>
               <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-sm">

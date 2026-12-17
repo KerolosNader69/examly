@@ -34,7 +34,7 @@ export default function TeachersManagementPage() {
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
-  const [invitePlan, setInvitePlan] = useState<PlanId>('basic');
+  const [invitePlan, setInvitePlan] = useState<PlanId>('starter');
   const [isInviting, setIsInviting] = useState(false);
 
   const [selectedTeacher, setSelectedTeacher] = useState<TeacherRow | null>(null);
@@ -345,14 +345,14 @@ export default function TeachersManagementPage() {
                     </td>
 
                     <td className="py-3.5 px-4">
-                      <Badge color={normalizePlan(t.plan) === 'pro' || normalizePlan(t.plan) === 'enterprise' ? 'gold' : normalizePlan(t.plan) === 'basic' ? 'teal' : 'gray'}>
+                      <Badge color={normalizePlan(t.plan) === 'pro' || normalizePlan(t.plan) === 'enterprise' ? 'gold' : normalizePlan(t.plan) === 'business' ? 'gold' : normalizePlan(t.plan) === 'starter' ? 'teal' : 'gray'}>
                         {PLANS[normalizePlan(t.plan)].name.en.toUpperCase()} Plan
                       </Badge>
                       <p className="mt-1 text-[11px] font-mono text-text-dark/60 dark:text-light-mint/60">
                         {t.usage
                           ? `AI ${t.usage.ai.used}${t.usage.ai.limit === null ? '' : `/${t.usage.ai.limit}`}${
                               t.usage.ai.bonusGranted ? ` (+${t.usage.ai.bonusGranted} bonus)` : ''
-                            }${t.usage.mcq ? ` · MCQ ${t.usage.mcq.used}/${t.usage.mcq.limit}` : ''}`
+                            }`
                           : 'usage: n/a'}
                       </p>
                     </td>

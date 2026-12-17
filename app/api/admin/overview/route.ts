@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { ADMIN_SESSION_COOKIE, verifyAdminSession } from '@/lib/adminSession';
-import { PLAN_IDS, monthlyPriceForEstimate, normalizePlan, type PlanId } from '@/lib/plans';
+import { PLAN_IDS, monthlyPriceUsdForEstimate, normalizePlan, type PlanId } from '@/lib/plans';
 
 // TODO: Before production launch, run a cleanup script to clear all test data
 // (teachers, exams, student_sessions, audit_logs).
@@ -46,7 +46,7 @@ export async function GET() {
 
     if (plansErr) throw plansErr;
 
-    const counts: Record<PlanId, number> = { free: 0, basic: 0, pro: 0, enterprise: 0 };
+    const counts = Object.fromEntries(PLAN_IDS.map((id) => [id, 0])) as Record<PlanId, number>;
     let calculatedMrr = 0;
 
     (teacherPlans || []).forEach((t) => {
@@ -55,7 +55,7 @@ export async function GET() {
 
       // Sum estimated MRR for active paid plans (free and custom/enterprise contribute 0)
       if (t.status === 'active') {
-        calculatedMrr += monthlyPriceForEstimate(planKey);
+        calculatedMrr += monthlyPriceUsdForEstimate(planKey);
       }
     });
 
