@@ -15,9 +15,6 @@ import {
 /** One container width for everything in the pricing section (cards, institutions card, notes, FAQ). */
 export const PRICING_CONTAINER = 'mx-auto w-full max-w-6xl';
 
-/** Arabic text block: right-to-left, right-aligned, Arabic font. Size/weight come from the caller. */
-export const ARABIC_TEXT = 'font-arabic text-right';
-
 const CheckIcon = () => (
   <svg className="w-5 h-5 text-primary-teal mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -68,17 +65,12 @@ export default function PlanCards({ headingLevel = 'h2' }: { headingLevel?: 'h2'
             <ScrollReveal key={id} className="h-full">
               <Card hover={false} className="h-full flex flex-col">
                 <div className="flex flex-col gap-6 flex-1">
-                  {/* English and Arabic names side by side, same size and weight. */}
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <Heading className="text-2xl font-bold font-poppins text-deep-teal dark:text-white">{plan.name.en}</Heading>
-                    <span dir="rtl" lang="ar" className={`${ARABIC_TEXT} text-2xl leading-normal font-bold text-deep-teal dark:text-white`}>
-                      {plan.name.ar}
-                    </span>
-                  </div>
+                  <Heading className="text-2xl font-bold font-poppins text-deep-teal dark:text-white">{plan.name.en}</Heading>
 
-                  <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-3xl font-bold font-poppins text-primary-teal">{cardPrice(id)}</span>
-                    <span className="text-xs text-text-dark/50 dark:text-light-mint/50 font-medium">({planPricePeriod(id)})</span>
+                  {/* Price and period always on one line (the 4-column layout is the narrowest). */}
+                  <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+                    <span className="text-3xl xl:text-[1.75rem] font-bold font-poppins text-primary-teal">{cardPrice(id)}</span>
+                    <span className="text-[11px] text-text-dark/50 dark:text-light-mint/50 font-medium">({planPricePeriod(id)})</span>
                   </div>
 
                   <ul className="space-y-3 flex-1">
