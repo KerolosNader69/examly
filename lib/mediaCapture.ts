@@ -11,16 +11,18 @@
  *    the browser uploads it straight to Supabase Storage with a signed upload URL,
  *    one file per question (concatenated MediaRecorder blobs are not a valid file).
  */
+import { SESSION_CAPS } from './plans.ts';
+
 
 /** Requested bitrates (browsers treat them as hints). */
 export const AUDIO_BITS_PER_SECOND = 32_000;
 export const VIDEO_BITS_PER_SECOND = 1_000_000;
 
-/** Decoded audio accepted by /api/exam/transcribe; base64 + JSON stays < 4.5 MB. */
-export const MAX_TRANSCRIBE_AUDIO_BYTES = 3 * 1024 * 1024;
+/** Decoded audio accepted by /api/exam/transcribe (SESSION_CAPS, lib/plans.ts); checked before Deepgram. */
+export const MAX_TRANSCRIBE_AUDIO_BYTES = SESSION_CAPS.maxTranscribeAudioBytes;
 
-/** Seconds of slack on top of a question's time limit (stop/upload latency). */
-export const ANSWER_DURATION_GRACE_SECONDS = 20;
+/** Seconds of slack on top of a question's time limit (stop/upload latency; SESSION_CAPS, lib/plans.ts). */
+export const ANSWER_DURATION_GRACE_SECONDS = SESSION_CAPS.answerUploadGraceSeconds;
 
 /** How many times a student may (re)submit one question for transcription (server limit). */
 export const MAX_TRANSCRIBE_ATTEMPTS = 3;

@@ -204,8 +204,13 @@ test('toStudentQuestions: HTML/script, Arabic and long text pass through as plai
 
 // ── P3: per-question time limits ───────────────────────────────────
 
-test('questionTimeLimit: stored value in 30..600 is used; otherwise the type default', () => {
-  assert.equal(ep.questionTimeLimit(180, 'audio'), 180);
+test('questionTimeLimit: stored value in range is used (spoken answers clamped to 90 s); otherwise the type default', () => {
+  assert.equal(ep.questionTimeLimit(89, 'audio'), 89);
+  assert.equal(ep.questionTimeLimit(90, 'audio'), 90);
+  assert.equal(ep.questionTimeLimit(91, 'audio'), 90);
+  assert.equal(ep.questionTimeLimit(180, 'audio'), 90);
+  assert.equal(ep.questionTimeLimit(180, null), 90, 'missing type = audio');
+  assert.equal(ep.questionTimeLimit(180, 'mcq'), 180);
   assert.equal(ep.questionTimeLimit(30, 'mcq'), 30);
   assert.equal(ep.questionTimeLimit(600, 'essay'), 600);
   for (const bad of [null, undefined, 29, 601, 90.5, '120', NaN, -1]) {
@@ -220,12 +225,12 @@ test('questionTimeLimit: stored value in 30..600 is used; otherwise the type def
 test('toStudentQuestions: returns each question\'s own stored time limit', () => {
   const qs = ep.toStudentQuestions(
     [
-      { ...openRow, time_limit_seconds: 240 },
+      { ...openRow, time_limit_seconds: 75 },
       { ...mcqRow, time_limit_seconds: null },
     ],
     'audio'
   );
-  assert.deepEqual(qs.map((q) => q.timeLimit), [240, 60]);
+  assert.deepEqual(qs.map((q) => q.timeLimit), [75, 60]);
   const essays = ep.toStudentQuestions([{ ...openRow, time_limit_seconds: undefined }], 'essay');
   assert.equal(essays[0].timeLimit, 600);
 });
@@ -236,17 +241,17 @@ test('toPublicExamInfo: subject is returned (null when not set)', () => {
   assert.equal(ep.toPublicExamInfo(base, null, null).subject, null);
 });
 
-test('video cap: video questions max 300 s (DB allows 600); other types keep 600', () => {
-  assert.equal(ep.MAX_VIDEO_TIME_LIMIT_SECONDS, 300);
-  assert.equal(ep.maxTimeLimitFor('video'), 300);
-  assert.equal(ep.maxTimeLimitFor('audio_video'), 300);
-  for (const t of ['audio', 'mcq', 'essay']) assert.equal(ep.maxTimeLimitFor(t), 600, t);
-  assert.equal(ep.isValidTimeLimit(300, 'video'), true);
-  assert.equal(ep.isValidTimeLimit(301, 'video'), false);
-  assert.equal(ep.isValidTimeLimit(600, 'audio'), true);
-  // Stored 600 s on a video question (valid in the DB) is served and enforced as 300 s.
-  assert.equal(ep.questionTimeLimit(600, 'video'), 300);
-  assert.equal(ep.questionTimeLimit(240, 'video'), 240);
-  assert.equal(ep.questionTimeLimit(600, 'audio'), 600);
-  assert.equal(ep.toStudentQuestions([{ ...openRow, time_limit_seconds: 450 }], 'video')[0].timeLimit, 300);
+test('answer cap: spoken answers max 90 s (DB allows 600); essay and MCQ keep 600; longer stored limits are served as 90 s', () => {
+  assert.equal(ep.MAX_SPOKEN_ANSWER_SECONDS, 90);
+  for (const t of ['audio', 'video', 'audio_video', null, undefined]) assert.equal(ep.maxTimeLimitFor(t), 90, String(t));
+  for (const t of ['mcq', 'essay']) assert.equal(ep.maxTimeLimitFor(t), 600, t);
+  assert.equal(ep.isValidTimeLimit(89, 'video'), true);
+  assert.equal(ep.isValidTimeLimit(90, 'video'), true);
+  assert.equal(ep.isValidTimeLimit(91, 'video'), false);
+  assert.equal(ep.isValidTimeLimit(600, 'essay'), true);
+  // Stored 120 s / 600 s (valid in the DB, existing exams) is served and enforced as 90 s.
+  assert.equal(ep.questionTimeLimit(120, 'audio'), 90);
+  assert.equal(ep.questionTimeLimit(600, 'video'), 90);
+  assert.equal(ep.toStudentQuestions([{ ...openRow, time_limit_seconds: 120 }], 'audio')[0].timeLimit, 90);
+  assert.equal(ep.toStudentQuestions([{ ...openRow, time_limit_seconds: 450 }], 'video')[0].timeLimit, 90);
 });

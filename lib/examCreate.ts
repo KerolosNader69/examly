@@ -12,6 +12,7 @@
  */
 
 import { normalizeExamLanguage, normalizeWrongLanguagePolicy } from './examLanguage.ts';
+import { MESSAGES, SESSION_CAPS } from './plans.ts';
 import { MIN_QUESTION_TIME_LIMIT_SECONDS, defaultTimeLimitFor, isValidTimeLimit, maxTimeLimitFor, questionTimeLimit } from './examPublic.ts';
 
 export type CreatableExamType = 'audio' | 'video' | 'mcq' | 'essay';
@@ -114,6 +115,10 @@ export function validateDraftModels(examType: CreatableExamType, models: DraftMo
   }
   for (const m of models) {
     if (m.questions.length === 0) issues.push({ model: m.name, question: null, message: 'This model has no questions.' });
+    // Session cap (lib/plans.ts): /api/exam/join refuses recorded exams over the cap, so stop it here too.
+    if (examType !== 'mcq' && examType !== 'essay' && m.questions.length > SESSION_CAPS.maxQuestionsPerAiExam) {
+      issues.push({ model: m.name, question: null, message: MESSAGES.teacherTooManyQuestions.en });
+    }
     m.questions.forEach((q, i) => {
       const n = i + 1;
       if (!q.text.trim()) issues.push({ model: m.name, question: n, message: 'Question text is empty.' });
@@ -121,7 +126,7 @@ export function validateDraftModels(examType: CreatableExamType, models: DraftMo
         issues.push({
           model: m.name,
           question: n,
-          message: `Time limit must be a whole number of seconds between ${MIN_QUESTION_TIME_LIMIT_SECONDS} and ${maxTimeLimitFor(examType)}${examType === 'video' ? ' for video questions' : ''}.`,
+          message: `Time limit must be a whole number of seconds between ${MIN_QUESTION_TIME_LIMIT_SECONDS} and ${maxTimeLimitFor(examType)}${examType !== 'essay' && examType !== 'mcq' ? ' for spoken answers' : ''}.`,
         });
       }
       if (examType === 'mcq') {

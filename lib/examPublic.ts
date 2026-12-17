@@ -1,4 +1,5 @@
 import { RESULT_SUMMARY_KEY } from './sessionSummary.ts';
+import { SESSION_CAPS } from './plans.ts';
 /**
  * Pure helpers that decide what exam data may leave the server for students.
  *
@@ -187,30 +188,36 @@ export function defaultTimeLimitFor(examType: string | null | undefined): number
 }
 
 /**
- * Video answers are capped lower than the DB range (30-600, migration 004): a 1 Mbps
- * video answer must stay under the 50 MB exam-recordings bucket limit (300 s ≈ 40 MB).
- * Enforced in code only (builder, save validation, /join limits, /transcribe cap).
+ * Spoken answers (audio / video / audio_video, and a missing type = audio) are capped at
+ * SESSION_CAPS.maxAnswerSeconds (90 s, lib/plans.ts): it bounds the Deepgram + Gemini cost of
+ * one answer. The DB range (30-600, migration 004) is wider, so longer STORED limits are
+ * clamped to 90 s when served (/join) and when checked (/transcribe). Essays (typing time)
+ * and MCQ keep the 600 s range.
  */
-export const MAX_VIDEO_TIME_LIMIT_SECONDS = 300;
+export const MAX_SPOKEN_ANSWER_SECONDS = SESSION_CAPS.maxAnswerSeconds;
 
-const isVideoType = (examType: string | null | undefined) => examType === 'video' || examType === 'audio_video';
+const isSpokenType = (examType: string | null | undefined) => examType !== 'essay' && examType !== 'mcq';
 
-/** Largest allowed limit for this exam type (video 300 s, everything else 600 s). */
+/** Largest allowed limit for this exam type (spoken answers 90 s, essay/MCQ 600 s). */
 export function maxTimeLimitFor(examType: string | null | undefined): number {
-  return isVideoType(examType) ? MAX_VIDEO_TIME_LIMIT_SECONDS : MAX_QUESTION_TIME_LIMIT_SECONDS;
+  return isSpokenType(examType) ? MAX_SPOKEN_ANSWER_SECONDS : MAX_QUESTION_TIME_LIMIT_SECONDS;
 }
 
+const inDbRange = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= MIN_QUESTION_TIME_LIMIT_SECONDS && (value as number) <= MAX_QUESTION_TIME_LIMIT_SECONDS;
+
 export function isValidTimeLimit(value: unknown, examType?: string | null): value is number {
-  return Number.isInteger(value) && (value as number) >= MIN_QUESTION_TIME_LIMIT_SECONDS && (value as number) <= maxTimeLimitFor(examType);
+  return inDbRange(value) && (value as number) <= maxTimeLimitFor(examType);
 }
 
 /**
  * The stored limit if valid for this exam type, otherwise the type default. A stored
- * video limit above 300 s (allowed by the DB range) is capped to 300 s.
+ * limit inside the DB range but above the type's cap (e.g. 120 s on an audio exam) is
+ * clamped to the cap (90 s).
  */
 export function questionTimeLimit(raw: unknown, examType: string | null | undefined): number {
   if (isValidTimeLimit(raw, examType)) return raw;
-  if (isValidTimeLimit(raw)) return Math.min(raw, maxTimeLimitFor(examType));
+  if (inDbRange(raw)) return Math.min(raw, maxTimeLimitFor(examType));
   return defaultTimeLimitFor(examType);
 }
 

@@ -13,6 +13,7 @@
  *  - Only the MODEL's reply is ever parsed. JSON or markdown inside the student's
  *    transcript is just prompt text; it can't become the grader's output.
  */
+import { SESSION_CAPS } from './plans.ts';
 
 import { clampScore, type StoredQuestionResult } from './examSession.ts';
 import { stripJsonFence } from './gemini.ts';
@@ -113,9 +114,15 @@ export const GRADING_RESPONSE_SCHEMA = {
   required: ['answerLanguageMatches', 'transcriptCoherent', 'score', 'feedback', 'breakdown'],
 } as const;
 
-/** Fixed generation settings for grading (low variance). */
+/**
+ * Fixed generation settings for grading (low variance). maxOutputTokens bounds the cost of one
+ * call (SESSION_CAPS.gradingMaxOutputTokens, lib/plans.ts); a reply cut off at the limit is not
+ * valid JSON, so it is treated like any unusable reply (retry within GRADING_LIMITS, then
+ * pending_review). No fake score.
+ */
 export const GRADING_GENERATION_CONFIG = {
   temperature: 0,
+  maxOutputTokens: SESSION_CAPS.gradingMaxOutputTokens,
   responseMimeType: 'application/json',
   responseJsonSchema: GRADING_RESPONSE_SCHEMA,
 } as const;

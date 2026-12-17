@@ -98,7 +98,7 @@ export default function CreateExamPage() {
         questions: m.questions.map((q) => ({
           ...q,
           // Untouched limits follow the type default (essay 600 s, others 60 s).
-          // Switching to video caps longer limits at 300 s.
+          // Switching to a spoken type caps longer limits at 90 s (SESSION_CAPS.maxAnswerSeconds).
           timeLimit: q.timeLimit === oldDefault ? defaultTimeLimitFor(newType) : Math.min(q.timeLimit, maxTimeLimitFor(newType)),
           options: newType === 'mcq' ? (q.options && q.options.length === 4 ? q.options : ['', '', '', '']) : undefined,
           correctOptionIndex: q.correctOptionIndex ?? null,
@@ -704,7 +704,7 @@ export default function CreateExamPage() {
 
                     <div>
                       <label htmlFor={`time-${q.id}`} className="block text-xs font-medium text-deep-teal dark:text-light-mint mb-1">
-                        Time Limit (seconds) <span className="font-normal text-text-dark/50 dark:text-light-mint/50">{MIN_QUESTION_TIME_LIMIT_SECONDS}–{maxTimeLimitFor(examType)}{examType === 'video' ? ' (video max)' : ''}</span>
+                        Time Limit (seconds) <span className="font-normal text-text-dark/50 dark:text-light-mint/50">{MIN_QUESTION_TIME_LIMIT_SECONDS}–{maxTimeLimitFor(examType)}{examType !== 'essay' && examType !== 'mcq' ? ' (spoken answer max)' : ''}</span>
                       </label>
                       <input
                         id={`time-${q.id}`}

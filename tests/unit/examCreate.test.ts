@@ -307,12 +307,12 @@ test('saveExam: stores subject and each question\'s own time limit', async () =>
     db,
     baseInput({
       subject: '  Science ',
-      models: [{ name: 'Model A', questions: [{ ...q('Q1'), timeLimit: 240 }, { ...q('Q2'), timeLimit: 30 }] }],
+      models: [{ name: 'Model A', questions: [{ ...q('Q1'), timeLimit: 90 }, { ...q('Q2'), timeLimit: 30 }] }],
     })
   );
   assert.equal(r.ok, true);
   assert.equal(tables.exams[0].subject, 'Science');
-  assert.deepEqual(tables.questions.map((x) => x.time_limit_seconds), [240, 30]);
+  assert.deepEqual(tables.questions.map((x) => x.time_limit_seconds), [90, 30]);
 });
 
 test('saveExam: missing limit -> type default (essay 600 s, audio 60 s); empty subject -> null', async () => {
@@ -325,13 +325,15 @@ test('saveExam: missing limit -> type default (essay 600 s, audio 60 s); empty s
   assert.equal(audio.tables.questions[0].time_limit_seconds, 60);
 });
 
-test('validateDraftModels: time limit outside 30..600 or not an integer blocks publishing', () => {
-  for (const bad of [29, 601, 45.5, NaN]) {
+test('validateDraftModels: spoken-answer time limit outside 30..90 or not an integer blocks publishing; essays keep 600', () => {
+  for (const bad of [29, 91, 601, 45.5, NaN]) {
     const issues = ec.validateDraftModels('audio', [{ name: 'Model A', questions: [{ ...q('Q1'), timeLimit: bad }] }]);
     assert.equal(issues.length, 1, `limit ${bad}`);
-    assert.match(issues[0].message, /between 30 and 600/);
+    assert.match(issues[0].message, /between 30 and 90 for spoken answers/);
   }
-  assert.equal(ec.validateDraftModels('audio', [{ name: 'Model A', questions: [{ ...q('Q1'), timeLimit: 600 }] }]).length, 0);
+  assert.equal(ec.validateDraftModels('audio', [{ name: 'Model A', questions: [{ ...q('Q1'), timeLimit: 90 }] }]).length, 0);
+  assert.equal(ec.validateDraftModels('essay', [{ name: 'Model A', questions: [{ ...q('Q1'), timeLimit: 600 }] }]).length, 0);
+  assert.equal(ec.validateDraftModels('essay', [{ name: 'Model A', questions: [{ ...q('Q1'), timeLimit: 601 }] }]).length, 1);
 });
 
 test('saveExam: a draft with an invalid limit is saved with the default instead of failing', async () => {
@@ -358,15 +360,28 @@ test('saveExam: stores the exam language and wrong-language policy; invalid valu
   assert.equal(c.tables.exams[0].wrong_language_policy, 'review');
 });
 
-test('video cap: publishing a video question over 300 s is blocked; drafts are saved capped at 300 s', async () => {
-  const issues = ec.validateDraftModels('video', [{ name: 'Model A', questions: [{ ...q('V1'), timeLimit: 301 }] }]);
-  assert.equal(issues.length, 1);
-  assert.match(issues[0].message, /between 30 and 300 for video questions/);
-  assert.equal(ec.validateDraftModels('video', [{ name: 'Model A', questions: [{ ...q('V1'), timeLimit: 300 }] }]).length, 0);
-  assert.equal(ec.validateDraftModels('audio', [{ name: 'Model A', questions: [{ ...q('A1'), timeLimit: 600 }] }]).length, 0);
+test('answer cap: publishing a spoken question over 90 s is blocked; drafts are saved capped at 90 s', async () => {
+  for (const t of ['video', 'audio'] as const) {
+    const issues = ec.validateDraftModels(t, [{ name: 'Model A', questions: [{ ...q('V1'), timeLimit: 91 }] }]);
+    assert.equal(issues.length, 1, t);
+    assert.match(issues[0].message, /between 30 and 90 for spoken answers/);
+    assert.equal(ec.validateDraftModels(t, [{ name: 'Model A', questions: [{ ...q('V1'), timeLimit: 90 }] }]).length, 0, t);
+  }
   const r = await ec.saveExam(fakeDb().db, baseInput({ examType: 'video', models: [{ name: 'Model A', questions: [{ ...q('V1'), timeLimit: 450 }] }] }));
   assert.equal(r.ok, false, 'publish refused');
   const d = fakeDb();
   await ec.saveExam(d.db, baseInput({ examType: 'video', status: 'draft', models: [{ name: 'Model A', questions: [{ ...q('V1'), timeLimit: 450 }] }] }));
-  assert.equal(d.tables.questions[0].time_limit_seconds, 300);
+  assert.equal(d.tables.questions[0].time_limit_seconds, 90);
+});
+
+test('question cap: recorded exams allow at most 10 questions per model; MCQ and essay are not capped', () => {
+  const qs = (n: number) => Array.from({ length: n }, (_, i) => q(`Q${i + 1}`));
+  for (const t of ['audio', 'video'] as const) {
+    assert.equal(ec.validateDraftModels(t, [{ name: 'Model A', questions: qs(9) }]).length, 0, `${t} 9`);
+    assert.equal(ec.validateDraftModels(t, [{ name: 'Model A', questions: qs(10) }]).length, 0, `${t} 10`);
+    const over = ec.validateDraftModels(t, [{ name: 'Model A', questions: qs(11) }]);
+    assert.equal(over.length, 1, `${t} 11`);
+    assert.match(over[0].message, /at most 10 questions per model/);
+  }
+  assert.equal(ec.validateDraftModels('essay', [{ name: 'Model A', questions: qs(15) }]).length, 0);
 });
