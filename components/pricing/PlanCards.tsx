@@ -6,10 +6,17 @@ import {
   TEACHER_PLAN_IDS,
   UPGRADE_HREF,
   getPlan,
+  formatEgp,
   formatPlanPrice,
   planPricePeriod,
   planFeatureList,
 } from '@/lib/plans';
+
+/** One container width for everything in the pricing section (cards, institutions card, notes, FAQ). */
+export const PRICING_CONTAINER = 'mx-auto w-full max-w-6xl';
+
+/** Arabic text block: right-to-left, right-aligned, Arabic font. Size/weight come from the caller. */
+export const ARABIC_TEXT = 'font-arabic text-right';
 
 const CheckIcon = () => (
   <svg className="w-5 h-5 text-primary-teal mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -42,32 +49,39 @@ const INSTITUTION_CARD = {
   href: '/contact?subject=sales',
 };
 
+/** "1,000 EGP"; the Free card shows "0 EGP" so "Free" is not repeated under its title. */
+function cardPrice(id: (typeof TEACHER_PLAN_IDS)[number]): string {
+  const p = getPlan(id).priceMonthlyEgp;
+  return p === 0 ? formatEgp(0) : formatPlanPrice(id);
+}
+
 /** Teacher plans (prices, quotas and gated features from lib/plans.ts) + the institutions card. */
 export default function PlanCards({ headingLevel = 'h2' }: { headingLevel?: 'h2' | 'h3' }) {
   const Heading = headingLevel;
   return (
-    <>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto">
+    <div className={`${PRICING_CONTAINER} space-y-6`}>
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
         {TEACHER_PLAN_IDS.map((id) => {
           const plan = getPlan(id);
           const cta = CTA[id];
           return (
-            <ScrollReveal key={id}>
-              <Card hover={false} className="relative h-full">
-                <div className="space-y-6">
-                  <div>
-                    <Heading className="text-2xl font-bold font-poppins text-deep-teal dark:text-white mb-1">{plan.name.en}</Heading>
-                    <p className="text-sm text-text-dark/60 dark:text-light-mint/60" dir="rtl" lang="ar">
+            <ScrollReveal key={id} className="h-full">
+              <Card hover={false} className="h-full flex flex-col">
+                <div className="flex flex-col gap-6 flex-1">
+                  {/* English and Arabic names side by side, same size and weight. */}
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <Heading className="text-2xl font-bold font-poppins text-deep-teal dark:text-white">{plan.name.en}</Heading>
+                    <span dir="rtl" lang="ar" className={`${ARABIC_TEXT} text-2xl leading-normal font-bold text-deep-teal dark:text-white`}>
                       {plan.name.ar}
-                    </p>
+                    </span>
                   </div>
 
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-3xl font-bold font-poppins text-primary-teal">{formatPlanPrice(id)}</span>
+                    <span className="text-3xl font-bold font-poppins text-primary-teal">{cardPrice(id)}</span>
                     <span className="text-xs text-text-dark/50 dark:text-light-mint/50 font-medium">({planPricePeriod(id)})</span>
                   </div>
 
-                  <ul className="space-y-3">
+                  <ul className="space-y-3 flex-1">
                     {planFeatureList(id).map((feature) => (
                       <li key={feature} className="flex items-start">
                         <CheckIcon />
@@ -86,10 +100,10 @@ export default function PlanCards({ headingLevel = 'h2' }: { headingLevel?: 'h2'
         })}
       </div>
 
-      <div className="max-w-md mx-auto mt-8">
-        <ScrollReveal>
-          <Card hover={false} className="relative h-full">
-            <div className="space-y-6">
+      <ScrollReveal>
+        <Card hover={false}>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10">
+            <div className="flex flex-col gap-6">
               <div>
                 <Heading className="text-2xl font-bold font-poppins text-deep-teal dark:text-white mb-2">{INSTITUTION_CARD.name}</Heading>
                 <p className="text-text-dark/70 dark:text-light-mint/70">{INSTITUTION_CARD.description}</p>
@@ -98,21 +112,21 @@ export default function PlanCards({ headingLevel = 'h2' }: { headingLevel?: 'h2'
                 <span className="text-3xl font-bold font-poppins text-primary-teal">{INSTITUTION_CARD.price}</span>
                 <span className="text-xs text-text-dark/50 dark:text-light-mint/50 font-medium">({INSTITUTION_CARD.period})</span>
               </div>
-              <ul className="space-y-3">
-                {INSTITUTION_CARD.features.map((feature) => (
-                  <li key={feature} className="flex items-start">
-                    <CheckIcon />
-                    <span className="text-text-dark/80 dark:text-light-mint/80">{feature}</span>
-                  </li>
-                ))}
-              </ul>
-              <Link href={INSTITUTION_CARD.href} className={outlineCta}>
+              <Link href={INSTITUTION_CARD.href} className={`${outlineCta} lg:mt-auto`}>
                 {INSTITUTION_CARD.cta}
               </Link>
             </div>
-          </Card>
-        </ScrollReveal>
-      </div>
-    </>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 content-start">
+              {INSTITUTION_CARD.features.map((feature) => (
+                <li key={feature} className="flex items-start">
+                  <CheckIcon />
+                  <span className="text-text-dark/80 dark:text-light-mint/80">{feature}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Card>
+      </ScrollReveal>
+    </div>
   );
 }
