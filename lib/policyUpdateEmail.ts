@@ -110,31 +110,111 @@ export function renderEmail(firstName: string | null, config: EmailConfig): Rend
     '',
   ].join('\n');
 
+  return { subject: SUBJECT, text, html: renderHtml(name, config) };
+}
+
+/** Hidden inbox preview line (preheader). */
+export const PREHEADER = 'Please review the updated Privacy Policy, Terms and plans on our website.';
+
+/**
+ * Brand values taken from the site: tailwind.config.ts colours, app/layout.tsx fonts
+ * (Inter body, Poppins headings), and the dark-background logo used by Header/Footer/AuthLayout.
+ * Grays are the Tailwind gray-200/600 the site uses for borders and secondary text.
+ */
+export const BRAND = {
+  deepTeal: '#0F2D2E', // header band, title, links (14.6:1 on white)
+  primaryTeal: '#16B39A', // accent bar, buttons (deep-teal text on it: 5.5:1)
+  pageBg: '#F7F8FA', // bg-light
+  text: '#1A1F23', // text-dark (16.6:1 on white)
+  muted: '#4B5563', // gray-600 (7.1:1 on page background)
+  border: '#E5E7EB', // gray-200
+  white: '#FFFFFF',
+} as const;
+export const LOGO = {
+  // public/assets/logo/examly-email-logo.png: byte-identical copy of the site's dark-background
+  // logo (1536x1024) under a stable name. Must be deployed and return HTTP 200 before any send.
+  url: 'https://examly.site/assets/logo/examly-email-logo.png',
+  width: 168,
+  height: 112,
+} as const;
+
+const FONT_BODY = "Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const FONT_HEAD = "Poppins,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+/** Table-based, inline-styled HTML (Gmail/Outlook/Apple Mail safe; no scripts, flexbox or external CSS). */
+function renderHtml(name: string, config: EmailConfig): string {
   const e = escapeHtml;
-  const link = (url: string) => `<a href="${e(url)}" style="color:#4f46e5;">${e(url)}</a>`;
-  const p = 'margin:0 0 16px 0;';
-  const html = `<!doctype html>
-<html lang="en" dir="ltr">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${e(SUBJECT)}</title></head>
-<body style="margin:0;padding:0;background:#f6f7f9;">
-<div style="max-width:560px;margin:0 auto;padding:32px 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1f2937;background:#ffffff;">
-<p style="${p}">Dear ${e(name)},</p>
-<p style="${p}">We are writing to inform you that Examly has updated its Privacy Policy and Terms, and has revised its plans.</p>
-<p style="margin:0 0 8px 0;">We encourage you to review the updated information on our website:</p>
-<ul style="margin:0 0 16px 0;padding-left:20px;">
-<li>Privacy Policy: ${link(PRIVACY_URL)}</li>
-<li>Terms: ${link(TERMS_URL)}</li>
-<li>Plans: ${link(PRICING_URL)}</li>
-</ul>
-<p style="${p}">If you have any questions, please contact us through ${link(CONTACT_URL)}.</p>
-<p style="${p}">Thank you for using Examly.</p>
-<p style="${p}">Sincerely,<br>The Examly Team</p>
-<p style="margin:24px 0 0 0;font-size:12px;color:#6b7280;">This is an automated message. Please do not reply to this email.</p>
-</div>
+  const b = BRAND;
+  const { PRIVACY_URL, TERMS_URL, PRICING_URL, CONTACT_URL } = config;
+  const site = new URL(PRIVACY_URL).origin;
+  const siteLabel = new URL(PRIVACY_URL).host;
+  const para = `margin:0 0 20px 0;font-family:${FONT_BODY};font-size:16px;line-height:26px;color:${b.text};`;
+
+  const button = (label: string, url: string) => `
+<tr>
+<td style="padding:0 0 12px 0;">
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="border-collapse:separate;">
+<tr>
+<td align="center" bgcolor="${b.primaryTeal}" style="background-color:${b.primaryTeal};border-radius:8px;mso-padding-alt:14px 20px;">
+<a href="${e(url)}" target="_blank" style="display:block;padding:14px 20px;font-family:${FONT_BODY};font-size:16px;line-height:22px;font-weight:700;color:${b.deepTeal};text-decoration:none;border-radius:8px;background-color:${b.primaryTeal};">${e(label)}</a>
+</td>
+</tr>
+</table>
+</td>
+</tr>`;
+
+  return `<!doctype html>
+<html lang="en" dir="ltr" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>${e(SUBJECT)}</title>
+</head>
+<body style="margin:0;padding:0;width:100%;background-color:${b.pageBg};">
+<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${e(PREHEADER)}${'&#8204;&nbsp;'.repeat(60)}</div>
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="${b.pageBg}" style="background-color:${b.pageBg};">
+<tr>
+<td align="center" style="padding:32px 12px;">
+<!--[if mso]><table role="presentation" width="600" align="center" border="0" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width:600px;border-collapse:separate;">
+<tr>
+<td align="center" bgcolor="${b.deepTeal}" style="background-color:${b.deepTeal};border-radius:12px 12px 0 0;padding:8px 24px;">
+<a href="${e(site)}" target="_blank" style="text-decoration:none;color:${b.white};"><img src="${LOGO.url}" width="${LOGO.width}" height="${LOGO.height}" alt="Examly" style="display:block;border:0;outline:none;width:${LOGO.width}px;height:${LOGO.height}px;font-family:${FONT_HEAD};font-size:28px;line-height:112px;font-weight:700;color:${b.white};text-align:center;background-color:${b.deepTeal};"></a>
+</td>
+</tr>
+<tr>
+<td height="4" bgcolor="${b.primaryTeal}" style="background-color:${b.primaryTeal};height:4px;line-height:4px;font-size:4px;">&nbsp;</td>
+</tr>
+<tr>
+<td bgcolor="${b.white}" style="background-color:${b.white};border-radius:0 0 12px 12px;padding:36px 32px 32px 32px;">
+<h1 style="margin:0 0 24px 0;font-family:${FONT_HEAD};font-size:24px;line-height:32px;font-weight:600;color:${b.deepTeal};">${e(SUBJECT)}</h1>
+<p style="${para}">Dear ${e(name)},</p>
+<p style="${para}">We are writing to inform you that Examly has updated its Privacy Policy and Terms, and has revised its plans.</p>
+<p style="${para}">We encourage you to review the updated information on our website:</p>
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">${button('Privacy Policy', PRIVACY_URL)}${button('Terms', TERMS_URL)}${button('Plans', PRICING_URL)}
+</table>
+<p style="${para}margin-top:12px;">If you have any questions, please contact us through <a href="${e(CONTACT_URL)}" target="_blank" style="color:${b.deepTeal};font-weight:700;text-decoration:underline;">${e(CONTACT_URL)}</a>.</p>
+<p style="${para}">Thank you for using Examly.</p>
+<p style="${para}margin-bottom:0;">Sincerely,<br><span style="font-weight:700;color:${b.deepTeal};">The Examly Team</span></p>
+</td>
+</tr>
+<tr>
+<td align="center" style="padding:24px 16px 0 16px;font-family:${FONT_BODY};font-size:13px;line-height:20px;color:${b.muted};">
+<p style="margin:0 0 4px 0;font-family:${FONT_BODY};font-size:13px;line-height:20px;color:${b.muted};">This is an automated message. Please do not reply to this email.</p>
+<p style="margin:0;font-family:${FONT_BODY};font-size:13px;line-height:20px;"><a href="${e(site)}" target="_blank" style="color:${b.muted};text-decoration:underline;">${e(siteLabel)}</a></p>
+</td>
+</tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td>
+</tr>
+</table>
 </body>
 </html>
 `;
-  return { subject: SUBJECT, text, html };
 }
 
 /** Resend request body for exactly one recipient. No cc, bcc or reply_to, ever. */

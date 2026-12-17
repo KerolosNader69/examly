@@ -72,6 +72,37 @@ test('render: exact wording with name and links filled in, no placeholders left'
   assert.doesNotMatch(e.html, /dir="rtl"/);
 });
 
+test('render: branded HTML is email-client safe', () => {
+  const { html } = m.renderEmail('Sam', config);
+  // structure: tables + inline styles only
+  assert.match(html, /<table role="presentation"/);
+  assert.doesNotMatch(html, /<script|<style|<link\b|display:\s*(flex|grid)|javascript:/i);
+  // logo: absolute https URL with size and alt text, on the brand band
+  assert.match(html, new RegExp(`<img src="${m.LOGO.url}" width="${m.LOGO.width}" height="${m.LOGO.height}" alt="Examly"`));
+  assert.equal(m.LOGO.url, 'https://examly.site/assets/logo/examly-email-logo.png');
+  assert.ok(html.includes(`bgcolor="${m.BRAND.deepTeal}"`));
+  // title, preheader (hidden), three labelled buttons, contact link, sign-off, footer
+  assert.ok(html.includes(`<h1 style=`) && html.includes('Updates to Examly&#39;s Privacy Policy, Terms and Plans</h1>'));
+  assert.match(html, /<div style="display:none;[^"]*mso-hide:all;">Please review the updated Privacy Policy, Terms and plans on our website\./);
+  for (const [label, url] of [['Privacy Policy', ENV.PRIVACY_URL], ['Terms', ENV.TERMS_URL], ['Plans', ENV.PRICING_URL]]) {
+    assert.match(html, new RegExp(`<a href="${url}"[^>]*>${label}</a>`));
+  }
+  assert.match(html, new RegExp(`please contact us through <a href="${ENV.CONTACT_URL}"[^>]*>${ENV.CONTACT_URL}</a>\\.`));
+  assert.match(html, /The Examly Team/);
+  assert.match(html, /This is an automated message\. Please do not reply to this email\./);
+  assert.match(html, /<a href="https:\/\/examly\.site"[^>]*>examly\.site<\/a>/);
+  assert.doesNotMatch(html, /click here/i);
+  // body text is at least 16px; only the footer is smaller
+  const sizes = [...html.matchAll(/font-size:(\d+)px/g)].map((x) => Number(x[1]));
+  assert.ok(sizes.filter((s) => s < 16).every((s) => s === 13 || s === 4 || s === 1));
+});
+
+test('render: plain-text version is unchanged and has no HTML', () => {
+  const e = m.renderEmail('Sam', config);
+  assert.equal(e.text, EXPECTED_TEXT);
+  assert.doesNotMatch(e.text, /<[a-z/]/i);
+});
+
 test('render: missing name uses "Dear Teacher,"', () => {
   const e = m.renderEmail(null, config);
   assert.ok(e.text.startsWith('Dear Teacher,\n'));
