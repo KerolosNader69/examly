@@ -73,3 +73,6 @@ pre_cleanup_snapshot.json
 
 # Supabase CLI local cache
 supabase/.temp/
+
+# policy-update email send logs and previews (hashed ids only, still never commit)
+/scripts/.send-logs/
