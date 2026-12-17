@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getTeacherFromRequest } from '@/lib/serverAuth';
+import { MESSAGES, UPGRADE_HREF, bilingual } from '@/lib/plans';
 import { getRateLimiter, tooManyRequests } from '@/lib/rateLimit';
 import { isProTeacher } from '@/lib/telegram/bot';
 import { LINK_CODE_TTL_MS, botUsername, isTelegramBotEnabled } from '@/lib/telegram/config';
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
   if (g.error) return g.error;
   const store = botStore();
   if (!isProTeacher(await store.getTeacher(g.teacherId))) {
-    return NextResponse.json({ error: 'The Telegram bot is available on the Pro plan.' }, { status: 403, headers: NO_STORE });
+    return NextResponse.json({ error: bilingual(MESSAGES.featureTelegramBot), code: 'plan_feature_required', upgradeUrl: UPGRADE_HREF }, { status: 403, headers: NO_STORE });
   }
   const rl = await codeLimiter.limit(g.teacherId);
   if (!rl.allowed) {

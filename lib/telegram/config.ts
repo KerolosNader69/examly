@@ -5,6 +5,7 @@
  * dashboard API answer 404, and the dashboard hides the "Connect Telegram" card.
  * Secrets (TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET) are read here and never logged.
  */
+import { PDF_IMPORT_LIMITS } from '../plans.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -23,10 +24,11 @@ export interface TelegramLimits {
   maxUpdatesPerMinute: number;
 }
 
+/** PDF limits come from lib/plans.ts (shared with the web importer). */
 export const DEFAULT_LIMITS: TelegramLimits = {
-  maxPdfBytes: 10 * 1024 * 1024,
-  maxPdfPages: 30,
-  maxPdfsPerDay: 5,
+  maxPdfBytes: PDF_IMPORT_LIMITS.maxBytes,
+  maxPdfPages: PDF_IMPORT_LIMITS.maxPages,
+  maxPdfsPerDay: PDF_IMPORT_LIMITS.maxPerDayPerTeacher,
   maxUpdatesPerMinute: 30,
 };
 
@@ -35,7 +37,10 @@ function intFromEnv(value: string | undefined, fallback: number, min: number, ma
   return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
 }
 
-/** Limits, with optional overrides: TELEGRAM_MAX_PDFS_PER_DAY (1-100), TELEGRAM_MAX_PDF_PAGES (1-100). */
+/**
+ * Limits, with optional overrides: TELEGRAM_MAX_PDFS_PER_DAY (1-100; the daily budget SHARED by the
+ * web importer and the bot) and TELEGRAM_MAX_PDF_PAGES (1-100; also used by the web importer).
+ */
 export function telegramLimits(env: Env = process.env): TelegramLimits {
   return {
     ...DEFAULT_LIMITS,

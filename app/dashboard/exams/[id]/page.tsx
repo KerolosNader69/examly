@@ -15,6 +15,7 @@ import { supabase } from '@/lib/supabase';
 import { authedFetch } from '@/lib/authedFetch';
 import { formatIssue, validateStoredDraft, type StoredQuestionForPublish } from '@/lib/examCreate';
 import { readCorrectOption, withCorrectOption } from '@/lib/mcqAnswerKey';
+import { MESSAGES, SESSION_CAPS } from '@/lib/plans';
 
 function formatDate(iso?: string): string {
   if (!iso) return 'Aug 10, 2026';
@@ -287,6 +288,9 @@ export default function ExamDetailPage() {
         if (data.insights) {
           setInsights(data.insights);
           toast('AI Insights generated!', 'success');
+        } else if (data.code === 'plan_feature_required') {
+          // Class insights are a Pro-and-above feature (checked on the server).
+          toast(data.error, 'info');
         }
       } catch (err) {
         console.error('Error generating insights:', err);
@@ -359,8 +363,22 @@ export default function ExamDetailPage() {
 
   const currentModel = availableModels[selectedModelIdx] || availableModels[0];
 
+  // Session cap (lib/plans.ts): /api/exam/join refuses new students on recorded exams over the cap.
+  const overQuestionCap =
+    rawExamType !== 'mcq' &&
+    rawExamType !== 'essay' &&
+    availableModels.some((m) => m.questions.length > SESSION_CAPS.maxQuestionsPerAiExam);
+
   return (
     <div className="space-y-8">
+      {overQuestionCap && (
+        <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm space-y-1">
+          <p className="font-semibold">{MESSAGES.teacherTooManyQuestions.en}</p>
+          <p dir="rtl" lang="ar">
+            {MESSAGES.teacherTooManyQuestions.ar}
+          </p>
+        </div>
+      )}
       {wasCreated && (
         <div className="flex items-start gap-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 shadow-sm">
           <svg className="w-5 h-5 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">

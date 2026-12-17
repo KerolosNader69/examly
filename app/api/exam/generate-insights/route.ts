@@ -6,6 +6,7 @@ import { getTeacherFromRequest } from '@/lib/serverAuth';
 import { isUuid } from '@/lib/examPublic';
 import { geminiModels, stripJsonFence } from '@/lib/gemini';
 import { getRateLimiter, tooManyRequests } from '@/lib/rateLimit';
+import { MESSAGES, UPGRADE_HREF, bilingual, normalizePlan, planHasFeature } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -16,7 +17,8 @@ const insightsLimiter = getRateLimiter({ name: 'generate-insights-teacher', max:
  * POST /api/exam/generate-insights
  * Body: { examId, regenerate?: boolean }
  *
- * Teacher-only (Bearer token) and only for the teacher's OWN exam.
+ * Teacher-only (Bearer token) and only for the teacher's OWN exam. Generating needs the
+ * classInsights plan feature (Pro and above); stored insights are returned on every plan.
  * Insights are generated ONCE per exam (exams.ai_insights_generated_at). Later calls
  * return the stored insights without calling Gemini unless `regenerate: true`.
  * Placeholder summaries (no submissions / nothing scored yet) are stored but don't
@@ -45,6 +47,15 @@ export async function POST(request: Request) {
     // 2. Generate once: return what we have unless the teacher explicitly regenerates.
     if (exam.ai_insights_generated_at && exam.ai_insights_summary && !regenerate) {
       return NextResponse.json({ success: true, insights: exam.ai_insights_summary, cached: true, generatedAt: exam.ai_insights_generated_at });
+    }
+
+    // Plan gate (server-side): generating or regenerating needs the classInsights feature
+    // (Pro and above). Already generated insights are returned above for every plan.
+    if (!planHasFeature(normalizePlan(teacher.plan), 'classInsights')) {
+      return NextResponse.json(
+        { error: bilingual(MESSAGES.featureClassInsights), code: 'plan_feature_required', upgradeUrl: UPGRADE_HREF },
+        { status: 403 }
+      );
     }
 
     const apiKey = process.env.GEMINI_API_KEY;
