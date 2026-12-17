@@ -190,6 +190,61 @@ test('cron: a Storage failure marks nothing (retried next run)', async () => {
   assert.equal(row(OLD).question_results[Q1].recordingPath, qPath(OLD, Q1));
 });
 
+test('cron: deletes ONLY the expired session\'s own recordings, nothing else in the bucket', async () => {
+  process.env.RECORDING_RETENTION_DRY_RUN = 'false';
+  const o = row(OLD);
+  // A (corrupt) pointer into ANOTHER session's folder, and a non-recording file in its own folder.
+  o.question_results[Q2] = { recordingPath: qPath(RECENT, Q2), transcript: 'x' };
+  fake.fakeDb.objects.push(
+    `recordings/${OLD}/notes.txt`,
+    `recordings/${OLD}/sub/${Q1}-1700000000000.webm`,
+    qPath(RECENT, Q2),
+    `recordings/${OLD}x/${Q1}-1700000000000.webm`,
+    `other-folder/${OLD}-1700000000000.webm`
+  );
+  const before = [...fake.fakeDb.objects];
+  const body = await (await runCron()).json();
+  assert.equal(body.deletedSessions, 1);
+  assert.deepEqual(fake.fakeDb.removed.sort(), [qPath(OLD, Q1), qPath(OLD, Q1, 1699999999999)].sort());
+  for (const p of before.filter((x) => !fake.fakeDb.removed.includes(x))) assert.ok(fake.fakeDb.objects.includes(p), `kept ${p}`);
+  // Recent (10 days) and pre-consent sessions are untouched.
+  assert.equal(row(RECENT).recording_deleted_at, null);
+  assert.equal(row(LEGACY).recording_deleted_at, null);
+});
+
+test('cron: just inside the 90 days is kept, just past it is deleted', async () => {
+  process.env.RECORDING_RETENTION_DRY_RUN = 'false';
+  row(OLD).started_at = daysAgo(90.01);
+  row(RECENT).started_at = daysAgo(89.99);
+  const body = await (await runCron()).json();
+  assert.equal(body.deletedSessions, 1);
+  assert.ok(row(OLD).recording_deleted_at);
+  assert.equal(row(RECENT).recording_deleted_at, null);
+});
+
+test('cron: more than one batch is handled in one run; a dry run walks them without looping and deletes nothing', async () => {
+  const extra = Array.from({ length: 30 }, (_, i) => `55555555-5555-4555-8555-${String(i).padStart(12, '0')}`);
+  for (const [i, id] of extra.entries()) {
+    fake.fakeDb.tables.student_sessions.push(session(id, { started_at: daysAgo(200 - i), consent_at: daysAgo(200 - i) }));
+    fake.fakeDb.objects.push(qPath(id, Q1));
+  }
+  const dry = await (await runCron()).json();
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.eligibleSessions, 31);
+  assert.equal(dry.wouldDeleteSessions, 31);
+  assert.equal(dry.batches, 2);
+  assert.equal(dry.moreRemaining, false);
+  assert.deepEqual(fake.fakeDb.removed, []);
+
+  process.env.RECORDING_RETENTION_DRY_RUN = 'false';
+  const live = await (await runCron()).json();
+  assert.equal(live.deletedSessions, 31);
+  assert.equal(live.failedSessions, 0);
+  assert.equal(fake.fakeDb.removed.length, 32); // 30 + OLD's 2 files
+  assert.ok(fake.fakeDb.objects.includes(qPath(RECENT, Q1)));
+  assert.ok(fake.fakeDb.objects.includes(qPath(LEGACY, Q1)));
+});
+
 // ─── Teacher "delete recording now" ─────────────────────────────────────────
 
 const del = (sessionId: string, token?: string) =>

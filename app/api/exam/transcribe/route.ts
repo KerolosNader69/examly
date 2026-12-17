@@ -9,14 +9,15 @@ import { deepgramListenUrl, deepgramModelsFor, parseDeepgramResult } from '@/lib
 import { normalizeExamLanguage } from '@/lib/examLanguage';
 import { assessTranscriptLanguage } from '@/lib/languageCheck';
 import { RECORDING_CONSENT_REQUIRED } from '@/lib/consent';
+import { SESSION_CAPS } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 /**
- * Decoded AUDIO per answer. The browser sends an audio-only 32 kbps track here (video
- * goes to storage via /api/exam/upload-url). 3 MB keeps base64 + JSON under Vercel's
- * ~4.5 MB request-body limit; the old 25 MB cap could never be reached in production.
+ * Decoded AUDIO per answer (SESSION_CAPS.maxTranscribeAudioBytes, 2 MB, lib/plans.ts). The
+ * browser sends an audio-only 32 kbps track here (video goes to storage via
+ * /api/exam/upload-url). Rejected BEFORE Deepgram is called, so oversized audio costs nothing.
  */
 const MAX_AUDIO_BYTES = MAX_TRANSCRIBE_AUDIO_BYTES;
 /** Request body cap: base64 of MAX_AUDIO_BYTES plus JSON overhead. */
@@ -65,8 +66,10 @@ export async function POST(request: Request) {
   const questionId = question!.id;
   // The answer audio goes to Deepgram: only with recorded consent (checked server-side).
   if (!session.consent_at) return fail(403, RECORDING_CONSENT_REQUIRED);
-  // Longest accepted answer: THIS question's own limit plus slack for stop/upload latency.
-  const maxAnswerSeconds = questionTimeLimit(question!.time_limit_seconds, exam.exam_type) + ANSWER_DURATION_GRACE_SECONDS;
+  // Longest accepted answer: THIS question's own limit (never above SESSION_CAPS.maxAnswerSeconds,
+  // 90 s) plus slack for stop/upload latency. Longer audio is rejected.
+  const maxAnswerSeconds =
+    Math.min(questionTimeLimit(question!.time_limit_seconds, exam.exam_type), SESSION_CAPS.maxAnswerSeconds) + ANSWER_DURATION_GRACE_SECONDS;
 
   // A graded/finished question can't be re-recorded.
   if (isFinalQuestionResult(session.question_results[questionId])) {

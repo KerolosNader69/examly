@@ -18,14 +18,23 @@ import {
   summarizeEssaySuggestions,
   type EssaySuggestion,
 } from '@/lib/essayGrading';
+import { SESSION_CAPS } from '@/lib/plans';
 
 // Allow time for large combined video uploads
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 
-/** Combined recording cap (decoded). */
-const MAX_RECORDING_BYTES = 60 * 1024 * 1024;
-const MAX_BODY_BYTES = Math.ceil((MAX_RECORDING_BYTES * 4) / 3) + 512 * 1024;
+/**
+ * Legacy combined recording (audioBase64) cap, decoded: SESSION_CAPS.maxLegacyRecordingBytes
+ * (20 MB, lib/plans.ts). A larger recording is NOT stored, but the answers are still saved.
+ */
+const MAX_RECORDING_BYTES = SESSION_CAPS.maxLegacyRecordingBytes;
+/**
+ * Request body cap. Deliberately NOT derived from MAX_RECORDING_BYTES: a body carrying a
+ * recording between 20 and 60 MB must still be accepted so the ANSWERS are saved (the
+ * recording itself is dropped below). Same value as before the 20 MB recording cap.
+ */
+const MAX_BODY_BYTES = Math.ceil((60 * 1024 * 1024 * 4) / 3) + 512 * 1024;
 const MEDIA_TYPES = new Set(['audio', 'video', 'audio_video']);
 const RECORDING_MIME = /^(audio|video)\/(webm|ogg|wav|x-wav|mp4)$/;
 

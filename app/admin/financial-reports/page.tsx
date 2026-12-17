@@ -3,14 +3,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
+import { PLANS, PLAN_IDS, formatPlanPrice, type PlanId } from '@/lib/plans';
 
-// TODO: Update with finalized plan prices before production launch.
-// Current placeholder pricing: free = $0, basic = $15, pro = $29 per month.
+// Plan prices and the AI cost estimate come from lib/plans.ts (via /api/admin/financial-reports).
 
 interface FinancialData {
   totalTeachers: number;
   activePaidCount: number;
   mrr: number;
+  mrrEgp: number;
   mrrLabel: string;
   arr: number;
   arpu: number;
@@ -24,11 +25,7 @@ interface FinancialData {
     netMonthlyProfit: number;
     profitMarginPct: number;
   };
-  tierBreakdown: {
-    pro: { count: number; percentage: number; monthlyRevenue: number };
-    basic: { count: number; percentage: number; monthlyRevenue: number };
-    free: { count: number; percentage: number; monthlyRevenue: number };
-  };
+  tierBreakdown: Record<PlanId, { count: number; percentage: number; monthlyRevenue: number; monthlyRevenueEgp: number }>;
 }
 
 export default function AdminFinancialReportsPage() {
@@ -116,7 +113,7 @@ export default function AdminFinancialReportsPage() {
         <div className="flex items-center gap-2.5">
           <span className="text-base">🏷️</span>
           <div>
-            <span className="font-bold">Estimated Financial Metrics (Pricing Not Finalized):</span> Revenue projections are calculated using temporary tier defaults (Free = $0, Basic = $15/mo, Pro = $29/mo) applied to real Supabase subscriber counts. AI costs are estimated at ~$0.42 per completed oral session.
+            <span className="font-bold">Estimated Financial Metrics:</span> MRR is estimated from assigned plans (prices in EGP, converted with each plan&apos;s approximate USD price; {PLANS.enterprise.name.en} is custom and counted as 0), not from actual payments. AI cost is an ESTIMATE of {formatUSD(data?.aiOperatingCost?.costPerSession ?? 0)} per completed session (typical Deepgram + Gemini cost), not exact billing.
           </div>
         </div>
         <span className="px-2.5 py-1 rounded bg-amber-100 dark:bg-amber-900/60 font-mono text-[10px] font-bold uppercase whitespace-nowrap">
@@ -134,8 +131,11 @@ export default function AdminFinancialReportsPage() {
           <p className="text-3xl font-extrabold font-poppins text-deep-teal dark:text-white">
             {loading ? '...' : formatUSD(data?.mrr || 0)}
           </p>
+          <p className="text-[11px] text-text-dark/60 dark:text-light-mint/60 font-mono">
+            {(data?.mrrEgp || 0).toLocaleString('en-US')} EGP / month
+          </p>
           <div className="flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
-            <span>🏷️ {data?.mrrLabel || 'Estimated (pricing not finalized)'}</span>
+            <span>🏷️ {data?.mrrLabel || 'Estimated from assigned plans, not actual payments'}</span>
           </div>
         </div>
 
@@ -148,7 +148,7 @@ export default function AdminFinancialReportsPage() {
             {loading ? '...' : formatUSD(data?.aiOperatingCost?.estimatedTotalCost || 0)}
           </p>
           <p className="text-[11px] text-text-dark/60 dark:text-light-mint/60 font-mono">
-            {data?.aiOperatingCost?.totalCompletedSessions || 0} completed oral sessions ($0.42/sess)
+            {data?.aiOperatingCost?.totalCompletedSessions || 0} completed sessions × {formatUSD(data?.aiOperatingCost?.costPerSession ?? 0)} (estimate)
           </p>
         </div>
 
@@ -193,7 +193,7 @@ export default function AdminFinancialReportsPage() {
               </p>
             </div>
             <span className="px-2.5 py-0.5 text-[10px] font-bold font-mono uppercase rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300">
-              PRICING NOT FINALIZED
+              ESTIMATED FROM ASSIGNED PLANS
             </span>
           </div>
 
@@ -203,74 +203,37 @@ export default function AdminFinancialReportsPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              {/* Pro Tier */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-deep-teal dark:text-white flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-gold-accent inline-block"></span>
-                    Pro Plan ($29/month placeholder)
-                  </span>
-                  <span className="font-mono font-bold text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.pro?.count || 0} teachers • <span className="text-gold-accent">{formatUSD(data?.tierBreakdown?.pro?.monthlyRevenue || 0)} MRR</span>
-                  </span>
-                </div>
-                <div className="h-3 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gold-accent rounded-full transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.pro?.percentage || 0}%` }}
-                  ></div>
-                </div>
-                <div className="flex justify-between text-[11px] text-text-dark/50 dark:text-light-mint/50 font-mono">
-                  <span>{data?.tierBreakdown?.pro?.percentage || 0}% of subscriber base</span>
-                  <span>Highest tier contribution</span>
-                </div>
-              </div>
-
-              {/* Basic Tier */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-deep-teal dark:text-white flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-primary-teal inline-block"></span>
-                    Basic Plan ($15/month placeholder)
-                  </span>
-                  <span className="font-mono font-bold text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.basic?.count || 0} teachers • <span className="text-primary-teal">{formatUSD(data?.tierBreakdown?.basic?.monthlyRevenue || 0)} MRR</span>
-                  </span>
-                </div>
-                <div className="h-3 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary-teal rounded-full transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.basic?.percentage || 0}%` }}
-                  ></div>
-                </div>
-                <div className="flex justify-between text-[11px] text-text-dark/50 dark:text-light-mint/50 font-mono">
-                  <span>{data?.tierBreakdown?.basic?.percentage || 0}% of subscriber base</span>
-                  <span>Standard tier contribution</span>
-                </div>
-              </div>
-
-              {/* Free Tier */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-deep-teal dark:text-white flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-gray-400 inline-block"></span>
-                    Free Tier ($0/month)
-                  </span>
-                  <span className="font-mono font-bold text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.free?.count || 0} teachers • <span className="text-gray-400">$0.00 MRR</span>
-                  </span>
-                </div>
-                <div className="h-3 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gray-400 rounded-full transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.free?.percentage || 0}%` }}
-                  ></div>
-                </div>
-                <div className="flex justify-between text-[11px] text-text-dark/50 dark:text-light-mint/50 font-mono">
-                  <span>{data?.tierBreakdown?.free?.percentage || 0}% of subscriber base</span>
-                  <span>Trial / Free user pool</span>
-                </div>
-              </div>
+              {PLAN_IDS.map((id) => {
+                const tier = data?.tierBreakdown?.[id];
+                const priced = PLANS[id].priceMonthlyEgp !== null && (PLANS[id].priceMonthlyEgp ?? 0) > 0;
+                return (
+                  <div key={id} className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-deep-teal dark:text-white flex items-center gap-2">
+                        <span className="w-3 h-3 rounded-full bg-primary-teal inline-block"></span>
+                        {PLANS[id].name.en} ({formatPlanPrice(id)}{priced ? '/month' : ''})
+                      </span>
+                      <span className="font-mono font-bold text-deep-teal dark:text-white">
+                        {tier?.count || 0} {id === 'enterprise' ? 'accounts' : 'teachers'} •{' '}
+                        <span className="text-primary-teal">
+                          {priced
+                            ? `${(tier?.monthlyRevenueEgp || 0).toLocaleString('en-US')} EGP ≈ ${formatUSD(tier?.monthlyRevenue || 0)} MRR`
+                            : 'not in MRR estimate'}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-3 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-primary-teal rounded-full transition-all duration-500"
+                        style={{ width: `${tier?.percentage || 0}%` }}
+                      ></div>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-text-dark/50 dark:text-light-mint/50 font-mono">
+                      <span>{tier?.percentage || 0}% of subscriber base</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -282,7 +245,7 @@ export default function AdminFinancialReportsPage() {
               AI Infrastructure Cost vs Revenue
             </h2>
             <p className="text-xs text-text-dark/60 dark:text-light-mint/70 mt-0.5">
-              Subscriber revenue estimate vs AI STT & LLM evaluation costs ($0.42 / session).
+              Subscriber revenue estimate vs AI STT & LLM evaluation costs (planning estimate {formatUSD(data?.aiOperatingCost?.costPerSession ?? 0)} / session).
             </p>
           </div>
 
@@ -290,7 +253,7 @@ export default function AdminFinancialReportsPage() {
             <div className="p-4 rounded-card bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/5 flex items-center justify-between">
               <div>
                 <p className="font-bold text-deep-teal dark:text-white">Estimated Gross MRR</p>
-                <p className="text-[11px] text-text-dark/50 dark:text-light-mint/50 mt-0.5">Sum of active paid plan pricing</p>
+                <p className="text-[11px] text-text-dark/50 dark:text-light-mint/50 mt-0.5">Sum of active plan prices (assigned plans, not actual payments)</p>
               </div>
               <span className="font-mono font-bold text-deep-teal dark:text-white text-sm">
                 {formatUSD(data?.mrr || 0)}
@@ -301,7 +264,7 @@ export default function AdminFinancialReportsPage() {
               <div>
                 <p className="font-bold">Deepgram & Gemini AI Operating Cost</p>
                 <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5 font-mono">
-                  {data?.aiOperatingCost?.totalCompletedSessions || 0} completed oral sessions × $0.42
+                  {data?.aiOperatingCost?.totalCompletedSessions || 0} completed sessions × {formatUSD(data?.aiOperatingCost?.costPerSession ?? 0)} (estimate)
                 </p>
               </div>
               <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-sm">
@@ -320,7 +283,7 @@ export default function AdminFinancialReportsPage() {
             </div>
 
             <div className="p-3 rounded-card bg-amber-50/50 dark:bg-amber-950/30 border border-dashed border-amber-200 dark:border-amber-800/50 text-[11px] text-amber-800 dark:text-amber-300 font-mono text-center">
-              ⚠️ {data?.aiOperatingCost?.label || 'Estimated AI cost ($0.42/session), not exact billing'}
+              ⚠️ {data?.aiOperatingCost?.label || 'Planning estimate of AI cost, not exact billing'}
             </div>
           </div>
         </div>

@@ -11,6 +11,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { SaveExamInput, SaveExamResult } from '../examCreate.ts';
+import { normalizePlan, planHasFeature } from '../plans.ts';
 import type { TelegramApi, TgUpdate } from './api.ts';
 import type { TelegramLimits } from './config.ts';
 import { buildExamFromDraft, finalInfo } from './examFromDraft.ts';
@@ -71,7 +72,8 @@ export interface BotDeps {
 }
 
 export function isProTeacher(t: TeacherRow | null): boolean {
-  return Boolean(t && String(t.plan || '').toLowerCase() === 'pro' && t.status !== 'suspended');
+  // Plan features come from lib/plans.ts (single source of truth). Name kept for callers/tests.
+  return Boolean(t && planHasFeature(normalizePlan(t.plan), 'telegramBot') && t.status !== 'suspended');
 }
 
 export function parseCommand(text: string): { name: string; arg: string } | null {

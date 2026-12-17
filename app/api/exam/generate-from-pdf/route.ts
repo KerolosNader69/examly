@@ -5,11 +5,15 @@ import { geminiModels } from '@/lib/gemini';
 import { mapGeneratedQuestion, type GeneratedQuestion } from '@/lib/examCreate';
 import { getRateLimiter, tooManyRequests } from '@/lib/rateLimit';
 import { generateWithFallback, isAiTimeout } from '@/lib/aiDocument';
+import { MESSAGES, PDF_IMPORT_LIMITS, UPGRADE_HREF, bilingual, normalizePlan, planHasFeature } from '@/lib/plans';
+import { pdfImportBudgetKey, pdfImportDailyLimiter } from '@/lib/pdfImportBudget';
+import { estimatePdfPages } from '@/lib/telegram/pdf';
+import { telegramLimits } from '@/lib/telegram/config';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_SIZE = PDF_IMPORT_LIMITS.maxBytes; // 10 MB (lib/plans.ts, shared with the Telegram bot)
 const GEMINI_TIMEOUT_MS = 60_000; // 60 seconds
 
 // Each call sends a whole document to Gemini: cap it per teacher.
@@ -17,14 +21,23 @@ const pdfLimiter = getRateLimiter({ name: 'generate-from-pdf-teacher', max: 10, 
 
 /**
  * POST /api/exam/generate-from-pdf (multipart, field "file")
- * Teacher-only: requires `Authorization: Bearer <access_token>` of an active teacher.
- * Accepts only real PDF (.pdf, %PDF header) or DOCX (.docx, zip containing
- * word/document.xml) files up to 10 MB.
+ * Teacher-only: requires `Authorization: Bearer <access_token>` of an active teacher on a plan
+ * with the `webPdfImport` feature (paid plans and institutions; Free gets 403 + upgrade path).
+ * Accepts only real PDF (.pdf, %PDF header, at most PDF_IMPORT_LIMITS.maxPages pages) or DOCX
+ * (.docx, zip containing word/document.xml) files up to 10 MB. Each accepted file uses one
+ * import from the teacher's daily budget, shared with the Telegram bot (lib/pdfImportBudget.ts).
  */
 export async function POST(request: Request) {
   const teacher = await getTeacherFromRequest(request);
   if (!teacher) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  // Plan gate (server-side): Free teachers cannot import documents.
+  if (!planHasFeature(normalizePlan(teacher.plan), 'webPdfImport')) {
+    return NextResponse.json(
+      { error: bilingual(MESSAGES.featureWebPdfImport), code: 'plan_feature_required', upgradeUrl: UPGRADE_HREF },
+      { status: 403 }
+    );
   }
   const rl = await pdfLimiter.limit(teacher.teacherId);
   if (!rl.allowed) {
@@ -57,7 +70,7 @@ export async function POST(request: Request) {
       const sizeMB = (contentLength / (1024 * 1024)).toFixed(1);
       return NextResponse.json(
         {
-          error: `File is too large (${sizeMB} MB). Maximum allowed size is 10 MB. Try uploading a shorter document or splitting it into sections.`,
+          error: `File is too large (${sizeMB} MB). Maximum allowed size is ${MAX_FILE_SIZE / (1024 * 1024)} MB. Try uploading a shorter document or splitting it into sections.`,
         },
         { status: 413 }
       );
@@ -68,7 +81,7 @@ export async function POST(request: Request) {
       formData = await request.formData();
     } catch (parseErr: any) {
       return NextResponse.json(
-        { error: 'File is too large or could not be read. Maximum allowed size is 10 MB.' },
+        { error: `File is too large or could not be read. Maximum allowed size is ${MAX_FILE_SIZE / (1024 * 1024)} MB.` },
         { status: 413 }
       );
     }
@@ -86,7 +99,7 @@ export async function POST(request: Request) {
       const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
       return NextResponse.json(
         {
-          error: `File is too large (${sizeMB} MB). Maximum allowed size is 10 MB. Try uploading a shorter document or splitting it into sections.`,
+          error: `File is too large (${sizeMB} MB). Maximum allowed size is ${MAX_FILE_SIZE / (1024 * 1024)} MB. Try uploading a shorter document or splitting it into sections.`,
         },
         { status: 413 }
       );
@@ -130,6 +143,22 @@ export async function POST(request: Request) {
         },
         { status: 400 }
       );
+    }
+
+    // Page cap (same limit and counter as the Telegram bot). DOCX pages cannot be counted; the size cap applies.
+    const maxPages = telegramLimits().maxPdfPages;
+    if (isPdf && estimatePdfPages(fileBytes) > maxPages) {
+      return NextResponse.json(
+        { error: `This PDF has more than ${maxPages} pages. Please upload a shorter document or split it into sections.`, code: 'too_many_pages' },
+        { status: 413 }
+      );
+    }
+
+    // Shared daily budget (web + Telegram). Counted only for a file that passed every check above.
+    const daily = await pdfImportDailyLimiter().limit(pdfImportBudgetKey(teacher.teacherId));
+    if (!daily.allowed) {
+      const r = tooManyRequests(daily.retryAfterSeconds, bilingual(MESSAGES.pdfDailyLimit));
+      return NextResponse.json({ ...r.body, code: 'pdf_daily_limit' }, r.init);
     }
 
     const ai = new GoogleGenAI({ apiKey });

@@ -34,7 +34,7 @@ This checklist tracks critical security, data cleanup, authentication, and integ
   Complete Paymob merchant integration for real Egyptian/regional payment processing (credit cards, Mobile Wallets, InstaPay).
 
 - [ ] **Finalize Production Tier Pricing**  
-  Finalize real pricing models and update placeholders across the frontend/dashboard pricing pages (currently estimated at Free: $0, Basic: $15/mo, Pro: $29/mo).
+  Prices and limits are defined once in `lib/plans.ts` (Free: one-time trial, Basic, Pro, Enterprise: custom) and every page reads from it. Review them there before launch; limits are displayed but not yet enforced (see `proposals/ENFORCEMENT_TODO.md`).
 
 ---
 

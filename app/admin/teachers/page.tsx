@@ -1,5 +1,7 @@
 'use client';
 
+import { PLAN_IDS, PLANS, formatPlanPrice, planPricePeriod, normalizePlan, type PlanId } from '@/lib/plans';
+import type { TeacherUsage } from '@/lib/planUsage';
 import React, { useCallback, useEffect, useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/Toast';
@@ -14,6 +16,8 @@ interface TeacherRow {
   plan: string;
   status: 'active' | 'suspended' | 'invited' | string;
   created_at: string;
+  /** Real usage from the ledger; null when tracking is off or not set up yet. */
+  usage?: TeacherUsage | null;
 }
 
 export default function TeachersManagementPage() {
@@ -30,13 +34,17 @@ export default function TeachersManagementPage() {
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
-  const [invitePlan, setInvitePlan] = useState<'free' | 'basic' | 'pro'>('basic');
+  const [invitePlan, setInvitePlan] = useState<PlanId>('starter');
   const [isInviting, setIsInviting] = useState(false);
 
   const [selectedTeacher, setSelectedTeacher] = useState<TeacherRow | null>(null);
   const [isChangePlanModalOpen, setIsChangePlanModalOpen] = useState(false);
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [grantTarget, setGrantTarget] = useState<TeacherRow | null>(null);
+  const [grantSessions, setGrantSessions] = useState('50');
+  const [grantReason, setGrantReason] = useState('');
+  const [isGranting, setIsGranting] = useState(false);
 
   const fetchTeachers = useCallback(async () => {
     try {
@@ -132,8 +140,31 @@ export default function TeachersManagementPage() {
     }
   };
 
+  // Grant bonus AI sessions (server writes the grant + an audit_logs row atomically)
+  const handleGrantSessions = async () => {
+    if (!grantTarget) return;
+    try {
+      setIsGranting(true);
+      const res = await fetch('/api/admin/teachers/grant-sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teacherId: grantTarget.id, sessions: Number(grantSessions), reason: grantReason }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to grant sessions.');
+      toast(`Granted ${grantSessions} AI sessions to ${grantTarget.name}.`, 'success');
+      setGrantTarget(null);
+      setGrantReason('');
+      await fetchTeachers();
+    } catch (err: any) {
+      toast(err.message || 'Error granting sessions', 'error');
+    } finally {
+      setIsGranting(false);
+    }
+  };
+
   // Handle Plan Change
-  const handleChangePlan = async (newPlan: 'free' | 'basic' | 'pro') => {
+  const handleChangePlan = async (newPlan: PlanId) => {
     if (!selectedTeacher) return;
     try {
       setActionLoadingId(selectedTeacher.id);
@@ -238,9 +269,9 @@ export default function TeachersManagementPage() {
               className="px-3 py-2 rounded-card border border-gray-300 dark:border-white/10 bg-white dark:bg-deep-teal text-text-dark dark:text-white font-medium focus:outline-none"
             >
               <option value="all">All Plans</option>
-              <option value="free">Free</option>
-              <option value="basic">Basic</option>
-              <option value="pro">Pro</option>
+              {PLAN_IDS.map((id) => (
+                <option key={id} value={id}>{PLANS[id].name.en}</option>
+              ))}
             </select>
           </div>
 
@@ -314,9 +345,16 @@ export default function TeachersManagementPage() {
                     </td>
 
                     <td className="py-3.5 px-4">
-                      <Badge color={t.plan?.toLowerCase() === 'pro' ? 'gold' : t.plan?.toLowerCase() === 'basic' ? 'teal' : 'gray'}>
-                        {(t.plan || 'free').toUpperCase()} Plan
+                      <Badge color={normalizePlan(t.plan) === 'pro' || normalizePlan(t.plan) === 'enterprise' ? 'gold' : normalizePlan(t.plan) === 'business' ? 'gold' : normalizePlan(t.plan) === 'starter' ? 'teal' : 'gray'}>
+                        {PLANS[normalizePlan(t.plan)].name.en.toUpperCase()} Plan
                       </Badge>
+                      <p className="mt-1 text-[11px] font-mono text-text-dark/60 dark:text-light-mint/60">
+                        {t.usage
+                          ? `AI ${t.usage.ai.used}${t.usage.ai.limit === null ? '' : `/${t.usage.ai.limit}`}${
+                              t.usage.ai.bonusGranted ? ` (+${t.usage.ai.bonusGranted} bonus)` : ''
+                            }`
+                          : 'usage: n/a'}
+                      </p>
                     </td>
 
                     <td className="py-3.5 px-4">
@@ -356,6 +394,13 @@ export default function TeachersManagementPage() {
                         Plan
                       </button>
 
+                      <button
+                        onClick={() => setGrantTarget(t)}
+                        className="px-2.5 py-1 rounded border border-gold-accent text-gold-accent hover:bg-gold-accent hover:text-deep-teal text-[11px] font-semibold transition"
+                      >
+                        + Sessions
+                      </button>
+
                       {/* Suspend / Reactivate Toggle */}
                       <button
                         onClick={() => toggleSuspendTeacher(t)}
@@ -376,6 +421,47 @@ export default function TeachersManagementPage() {
           </table>
         </div>
       </div>
+
+      {/* Grant bonus AI sessions */}
+      {grantTarget && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-dark-surface max-w-md w-full rounded-2xl p-6 space-y-4 shadow-2xl border border-primary-teal/20">
+            <h3 className="text-lg font-bold font-poppins text-deep-teal dark:text-white">Grant bonus AI sessions</h3>
+            <p className="text-xs text-text-dark/60 dark:text-light-mint/70">
+              {grantTarget.name} ({grantTarget.email}). Bonus sessions are used only after the plan allowance runs out. This action is written to the audit log.
+            </p>
+            <input
+              type="number"
+              min={1}
+              max={100000}
+              value={grantSessions}
+              onChange={(e) => setGrantSessions(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-card border border-gray-300 dark:border-white/10 bg-white dark:bg-deep-teal text-text-dark dark:text-white text-xs focus:outline-none"
+              aria-label="Number of sessions"
+            />
+            <textarea
+              value={grantReason}
+              onChange={(e) => setGrantReason(e.target.value)}
+              placeholder="Reason (required, 3-500 characters)"
+              rows={3}
+              maxLength={500}
+              className="w-full px-4 py-2.5 rounded-card border border-gray-300 dark:border-white/10 bg-white dark:bg-deep-teal text-text-dark dark:text-white text-xs focus:outline-none"
+            />
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setGrantTarget(null)} className="px-4 py-2 text-xs font-semibold text-text-dark/60 dark:text-light-mint/60">
+                Cancel
+              </button>
+              <button
+                onClick={handleGrantSessions}
+                disabled={isGranting || grantReason.trim().length < 3}
+                className="px-5 py-2 rounded-card bg-primary-teal text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {isGranting ? 'Granting...' : 'Grant sessions'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal 1: + Invite Teacher Modal */}
       {isInviteModalOpen && (
@@ -437,12 +523,14 @@ export default function TeachersManagementPage() {
                 </label>
                 <select
                   value={invitePlan}
-                  onChange={(e) => setInvitePlan(e.target.value as 'free' | 'basic' | 'pro')}
+                  onChange={(e) => setInvitePlan(e.target.value as PlanId)}
                   className="w-full px-4 py-2.5 rounded-card border border-gray-300 dark:border-white/10 bg-white dark:bg-deep-teal text-text-dark dark:text-white text-xs focus:outline-none"
                 >
-                  <option value="free">Free Plan (Trial)</option>
-                  <option value="basic">Basic Plan ($15/mo)</option>
-                  <option value="pro">Pro Plan ($29/mo)</option>
+                  {PLAN_IDS.map((id) => (
+                    <option key={id} value={id}>
+                      {PLANS[id].name.en} ({formatPlanPrice(id)}, {planPricePeriod(id)})
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -475,22 +563,22 @@ export default function TeachersManagementPage() {
               Change Plan for {selectedTeacher.name}
             </h3>
             <p className="text-xs text-text-dark/60 dark:text-light-mint/70">
-              Current Plan: <span className="font-bold text-primary-teal">{selectedTeacher.plan.toUpperCase()}</span>
+              Current Plan: <span className="font-bold text-primary-teal">{PLANS[normalizePlan(selectedTeacher.plan)].name.en.toUpperCase()}</span>
             </p>
 
             <div className="space-y-2">
-              {(['free', 'basic', 'pro'] as ('free' | 'basic' | 'pro')[]).map((plan) => (
+              {PLAN_IDS.map((plan) => (
                 <button
                   key={plan}
                   onClick={() => handleChangePlan(plan)}
                   className={`w-full p-3 rounded-card text-xs font-bold border transition flex justify-between items-center ${
-                    selectedTeacher.plan.toLowerCase() === plan
+                    normalizePlan(selectedTeacher.plan) === plan
                       ? 'border-primary-teal bg-primary-teal/10 text-primary-teal'
                       : 'border-gray-200 dark:border-white/10 text-deep-teal dark:text-white hover:border-primary-teal/50'
                   }`}
                 >
-                  <span>{plan.toUpperCase()} Tier</span>
-                  {selectedTeacher.plan.toLowerCase() === plan && <span>(Current)</span>}
+                  <span>{PLANS[plan].name.en.toUpperCase()} Tier</span>
+                  {normalizePlan(selectedTeacher.plan) === plan && <span>(Current)</span>}
                 </button>
               ))}
             </div>
@@ -533,7 +621,7 @@ export default function TeachersManagementPage() {
               </div>
               <div className="flex justify-between border-b pb-2">
                 <span className="text-text-dark/50">Plan</span>
-                <Badge color={selectedTeacher.plan.toLowerCase() === 'pro' ? 'gold' : 'teal'}>{selectedTeacher.plan.toUpperCase()} Plan</Badge>
+                <Badge color={normalizePlan(selectedTeacher.plan) === 'pro' ? 'gold' : 'teal'}>{PLANS[normalizePlan(selectedTeacher.plan)].name.en.toUpperCase()} Plan</Badge>
               </div>
               <div className="flex justify-between border-b pb-2">
                 <span className="text-text-dark/50">Status</span>

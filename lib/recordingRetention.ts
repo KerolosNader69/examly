@@ -8,8 +8,15 @@ import { RESULT_SUMMARY_KEY } from './sessionSummary.ts';
 import { RECORDING_RETENTION_DAYS } from './consent.ts';
 
 export const RECORDINGS_BUCKET = 'exam-recordings';
-/** Sessions handled per cron run (each needs a Storage list + remove + row update). */
+/** Sessions fetched per query (each needs a Storage list + remove + row update). */
 export const RETENTION_BATCH_SIZE = 25;
+/**
+ * One run keeps fetching batches until this much time has passed or RETENTION_MAX_BATCHES_PER_RUN
+ * is reached (the route's maxDuration is 60 s), so a busy day (> 25 sessions turning 90 days old)
+ * no longer leaves a growing backlog. Whatever is left is picked up by the next daily run.
+ */
+export const RETENTION_TIME_BUDGET_MS = 40_000;
+export const RETENTION_MAX_BATCHES_PER_RUN = 40;
 
 export type RecordingDeletedReason = 'retention' | 'teacher';
 

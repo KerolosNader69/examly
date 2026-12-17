@@ -98,10 +98,48 @@
     "telegram_updates": [
       "update_id",
       "received_at"
+    ],
+    "teacher_session_usage": [
+      "id",
+      "teacher_id",
+      "session_id",
+      "exam_id",
+      "kind",
+      "source",
+      "period_start",
+      "attempt_key",
+      "created_at",
+      "released_at"
+    ],
+    "teacher_bonus_sessions": [
+      "id",
+      "teacher_id",
+      "sessions",
+      "reason",
+      "granted_by",
+      "created_at"
+    ],
+    "plan_enforcement_events": [
+      "id",
+      "teacher_id",
+      "exam_id",
+      "session_id",
+      "event",
+      "reason",
+      "plan",
+      "kind",
+      "mode",
+      "used",
+      "plan_limit",
+      "created_at"
     ]
   },
   "functions": [
-    "record_question_result"
+    "record_question_result",
+    "consume_session",
+    "release_session",
+    "grant_bonus_sessions",
+    "usage_counts"
   ],
   "removed_columns": {
     "_comment": "Columns from 001_initial_schema.sql that do NOT exist live. Source must not reference them at all (not even as row properties).",
@@ -114,7 +152,8 @@
     "applied_through": "006_schema_drift.sql",
     "pending": [
       "007_privacy_retention.sql",
-      "008_telegram_bot.sql (telegram_* tables; only used when TELEGRAM_BOT_ENABLED=true; apply before turning the flag on)"
+      "008_telegram_bot.sql (telegram_* tables; only used when TELEGRAM_BOT_ENABLED=true; apply before turning the flag on)",
+      "proposals/002_plan_usage_tables.sql + 003_plan_usage_functions.sql (plan usage ledger; only used when PLAN_ENFORCEMENT_MODE is shadow or enforce; apply before turning the flag on)"
     ]
   }
 }

@@ -6,6 +6,10 @@ import { getRateLimiter, tooManyRequests } from '@/lib/rateLimit';
 import { getTrustedClientIp } from '@/lib/clientIp';
 import { normalizeExamLanguage } from '@/lib/examLanguage';
 import { examRecords, parseConsent } from '@/lib/consent';
+import { randomUUID } from 'node:crypto';
+import { admitNewSession, classifyExam, releaseSession } from '@/lib/planEnforcement';
+import { MESSAGES, SESSION_CAPS } from '@/lib/plans';
+import { getEnforcementDeps } from '@/lib/planEnforcementServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,7 +54,7 @@ export async function POST(request: Request) {
     // 1. Exam must exist, be open, and not be past its end time.
     const { data: exam } = await supabaseAdmin
       .from('exams')
-      .select('id, title, exam_type, subject, language, status, start_time, end_time')
+      .select('id, teacher_id, title, exam_type, subject, language, status, start_time, end_time')
       .eq('id', examId)
       .maybeSingle();
 
@@ -163,12 +167,60 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'This exam has no questions yet. Please contact your teacher.' }, { status: 400 });
     }
 
-    const { token, hash } = generateSessionToken();
+    // Students never see plan, billing or cap details; the message follows the exam language.
+    const unavailable = MESSAGES.studentExamUnavailable[examPayload.language.startsWith('ar') ? 'ar' : 'en'];
+
+    // 4b. Session cap: a recorded (AI-graded) exam with more than SESSION_CAPS.maxQuestionsPerAiExam
+    //     questions in any variant starts no NEW sessions until the teacher edits it (the teacher
+    //     sees why on the exam page). Checked before any quota is consumed.
+    if (classifyExam(exam.exam_type) === 'ai' && maxQuestionCount > SESSION_CAPS.maxQuestionsPerAiExam) {
+      return NextResponse.json({ error: unavailable, code: 'exam_unavailable' }, { status: 403 });
+    }
+
+    // 5. Teacher status + plan limits (lib/planEnforcement.ts). Only NEW sessions are gated: the
+    //    resume path above returned already, so nobody already inside an exam is ever cut off.
+    const { data: teacher, error: teacherError } = await supabaseAdmin
+      .from('teachers')
+      .select('id, plan, status')
+      .eq('id', exam.teacher_id)
+      .maybeSingle();
+    if (teacherError) {
+      console.error('join: teacher lookup failed:', teacherError.message);
+      return NextResponse.json({ error: 'Failed to start the exam session.' }, { status: 500 });
+    }
+
+    const sessionId = randomUUID();
     const codeToUse = studentCode || `STU-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const enforcement = getEnforcementDeps();
+    const admit = await admitNewSession(enforcement, {
+      teacher,
+      exam: { id: exam.id, exam_type: exam.exam_type },
+      sessionId,
+      studentName,
+      studentCode: codeToUse,
+    });
+    if (!admit.allow) {
+      if (admit.code === 'duplicate') {
+        // Double click / parallel join of the same student: same answer as the in-progress check.
+        return NextResponse.json(
+          {
+            error:
+              'An exam with this name is already in progress. If this is you, continue in the browser tab where you started. Otherwise, enter your full name exactly as your teacher expects (for example, add your last name).',
+            code: 'session_in_progress',
+          },
+          { status: 409 }
+        );
+      }
+      // Same message for every reason: students never see plan or billing details.
+      return NextResponse.json({ error: unavailable, code: 'exam_unavailable' }, { status: admit.httpStatus });
+    }
+
+    const { token, hash } = generateSessionToken();
     const { data: created, error: insertError } = await supabaseAdmin
       .from('student_sessions')
       .insert([
         {
+          id: sessionId,
           exam_id: exam.id,
           exam_model_id: assignedModel.id,
           student_name: studentName,
@@ -185,6 +237,7 @@ export async function POST(request: Request) {
 
     if (insertError || !created) {
       console.error('Error creating student session:', insertError?.message);
+      if (admit.consumed) await releaseSession(enforcement, sessionId); // do not charge a session that never started
       return NextResponse.json({ error: 'Failed to start the exam session.' }, { status: 500 });
     }
 

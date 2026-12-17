@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { geminiModels } from '@/lib/gemini';
 import { generateWithFallback, isAiTimeout } from '@/lib/aiDocument';
 import { getRateLimiter } from '@/lib/rateLimit';
+import { pdfImportDailyLimiter } from '@/lib/pdfImportBudget';
 import { createTelegramApi } from './api';
 import type { BotDeps, ExtractOutcome } from './bot';
 import { appBaseUrl, telegramLimits } from './config';
@@ -60,7 +61,8 @@ export function createBotDeps(): BotDeps | null {
     store: botStore(),
     telegram: createTelegramApi(token),
     linkLimiter: getRateLimiter({ name: 'telegram-link-chat', max: 10, windowMs: 10 * 60 * 1000 }),
-    pdfDailyLimiter: getRateLimiter({ name: 'telegram-pdf-teacher-day', max: limits.maxPdfsPerDay, windowMs: 24 * 60 * 60 * 1000 }),
+    // Shared with the web importer: one daily budget per teacher (lib/pdfImportBudget.ts).
+    pdfDailyLimiter: pdfImportDailyLimiter(),
     extract: extractWithAi,
     limits,
     baseUrl: appBaseUrl(),

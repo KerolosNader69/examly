@@ -3,6 +3,9 @@ import { cookies } from 'next/headers';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { ilikeAnyFilter } from '@/lib/postgrestFilter';
 import { ADMIN_SESSION_COOKIE, verifyAdminSession } from '@/lib/adminSession';
+import { getEnforcementMode } from '@/lib/planEnforcement';
+import { loadUsageForTeachers } from '@/lib/planUsageServer';
+import { PLAN_IDS, TEACHER_STATUSES, isPlanId, isTeacherStatus } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +50,12 @@ export async function GET(request: Request) {
     const { data: teachers, error } = await query;
     if (error) throw error;
 
-    return NextResponse.json({ teachers: teachers || [] }, {
+    // Real usage per teacher (null when tracking is off or the SQL is not applied yet).
+    const mode = getEnforcementMode();
+    const usage = mode === 'off' ? null : await loadUsageForTeachers((teachers || []).map((t) => ({ id: t.id, plan: t.plan })));
+    const withUsage = (teachers || []).map((t) => ({ ...t, usage: usage?.get(t.id) ?? null }));
+
+    return NextResponse.json({ teachers: withUsage, enforcementMode: mode }, {
       headers: { 'Cache-Control': 'no-store, max-age=0' },
     });
   } catch (error: any) {
@@ -73,7 +81,13 @@ export async function POST(request: Request) {
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanName = name.trim();
-    const selectedPlan = (plan || 'free').toLowerCase();
+    const selectedPlan = plan === undefined || plan === null || plan === '' ? 'free' : String(plan).trim().toLowerCase();
+    if (!isPlanId(selectedPlan)) {
+      return NextResponse.json(
+        { error: `Invalid plan. Allowed values: ${PLAN_IDS.join(', ')}.` },
+        { status: 400 }
+      );
+    }
 
     // Generate unique subdomain from teacher name
     const baseSubdomain = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -158,18 +172,35 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Teacher not found.' }, { status: 404 });
     }
 
+    // Validate against the known values (lib/plans.ts) before touching the DB.
+    const requestedStatus = status === undefined || status === null || status === '' ? undefined : String(status).trim().toLowerCase();
+    const requestedPlan = plan === undefined || plan === null || plan === '' ? undefined : String(plan).trim().toLowerCase();
+
+    if (requestedStatus !== undefined && !isTeacherStatus(requestedStatus)) {
+      return NextResponse.json(
+        { error: `Invalid status. Allowed values: ${TEACHER_STATUSES.join(', ')}.` },
+        { status: 400 }
+      );
+    }
+    if (requestedPlan !== undefined && !isPlanId(requestedPlan)) {
+      return NextResponse.json(
+        { error: `Invalid plan. Allowed values: ${PLAN_IDS.join(', ')}.` },
+        { status: 400 }
+      );
+    }
+
     const updates: Record<string, any> = {};
     let auditAction = '';
 
-    if (status && status !== currentTeacher.status) {
-      updates.status = status;
-      auditAction = status === 'suspended' ? 'teacher_suspended' : 'teacher_reactivated';
+    if (requestedStatus && requestedStatus !== currentTeacher.status) {
+      updates.status = requestedStatus;
+      auditAction = requestedStatus === 'suspended' ? 'teacher_suspended' : 'teacher_reactivated';
     }
 
-    if (plan && plan !== currentTeacher.plan) {
-      updates.plan = plan.toLowerCase();
+    if (requestedPlan && requestedPlan !== currentTeacher.plan) {
+      updates.plan = requestedPlan;
       if (!auditAction) {
-        auditAction = `teacher_plan_changed_to_${plan.toLowerCase()}`;
+        auditAction = `teacher_plan_changed_to_${requestedPlan}`;
       }
     }
 

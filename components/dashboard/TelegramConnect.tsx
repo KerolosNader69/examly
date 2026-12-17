@@ -19,7 +19,7 @@ interface CodeInfo {
 }
 
 /**
- * Settings card: connect / disconnect the Examly Telegram bot (Pro plan).
+ * Settings card: connect / disconnect the Examly Telegram bot (Pro and Business plans).
  * Renders nothing while the feature flag is off (the API answers 404).
  */
 export default function TelegramConnect() {
@@ -114,7 +114,7 @@ export default function TelegramConnect() {
 
       {!status.eligible && !status.linked && (
         <p className="text-sm text-text-dark/70 dark:text-light-mint/70">
-          The Telegram bot is part of the Pro plan.{' '}
+          The Telegram bot is part of the Pro and Business plans.{' '}
           <Link href="/dashboard/billing" className="text-primary-teal font-semibold underline">
             See plans
           </Link>

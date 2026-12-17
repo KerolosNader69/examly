@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { PLANS, PLAN_IDS, formatPlanPrice, type PlanId } from '@/lib/plans';
 
 // TODO: Note for pre-launch cleanup: clear all ~45 test teacher records, exams, student_sessions, audit_logs before production launch.
 
@@ -19,16 +20,13 @@ interface AdminOverviewData {
   activeSubscriptions: number;
   mrr: number;
   mrrIsEstimated: boolean;
+  mrrLabel?: string;
   systemHealth: {
     status: string;
     isOperational: boolean;
     latencyMs: number;
   };
-  tierBreakdown: {
-    pro: { count: number; percentage: number };
-    basic: { count: number; percentage: number };
-    free: { count: number; percentage: number };
-  };
+  tierBreakdown: Record<PlanId, { count: number; percentage: number }>;
   recentActivities: AuditLogRow[];
 }
 
@@ -136,9 +134,9 @@ export default function AdminOverviewPage() {
       icon: 'M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z',
     },
     {
-      label: 'MRR (Monthly Revenue)',
+      label: 'Estimated MRR',
       value: loading ? '...' : mrrFormatted,
-      change: 'Estimated (pricing not finalized)',
+      change: data?.mrrLabel || 'Estimated from assigned plans, not actual payments',
       isPositive: true,
       icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
     },
@@ -360,53 +358,25 @@ export default function AdminOverviewPage() {
             </h3>
 
             <div className="space-y-3 text-xs">
-              {/* Pro Plan */}
-              <div className="space-y-1">
-                <div className="flex justify-between font-semibold">
-                  <span className="text-text-dark/70 dark:text-light-mint/70">Pro Plan ($29/mo)</span>
-                  <span className="font-mono text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.pro?.count ?? 0} teachers ({data?.tierBreakdown?.pro?.percentage ?? 0}%)
-                  </span>
-                </div>
-                <div className="h-2 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary-teal transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.pro?.percentage ?? 0}%` }}
-                  ></div>
-                </div>
-              </div>
-
-              {/* Basic Plan */}
-              <div className="space-y-1 pt-1">
-                <div className="flex justify-between font-semibold">
-                  <span className="text-text-dark/70 dark:text-light-mint/70">Basic Plan ($15/mo)</span>
-                  <span className="font-mono text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.basic?.count ?? 0} teachers ({data?.tierBreakdown?.basic?.percentage ?? 0}%)
-                  </span>
-                </div>
-                <div className="h-2 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gold-accent transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.basic?.percentage ?? 0}%` }}
-                  ></div>
-                </div>
-              </div>
-
-              {/* Free Tier */}
-              <div className="space-y-1 pt-1">
-                <div className="flex justify-between font-semibold">
-                  <span className="text-text-dark/70 dark:text-light-mint/70">Free Tier</span>
-                  <span className="font-mono text-deep-teal dark:text-white">
-                    {data?.tierBreakdown?.free?.count ?? 0} teachers ({data?.tierBreakdown?.free?.percentage ?? 0}%)
-                  </span>
-                </div>
-                <div className="h-2 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gray-400 transition-all duration-500"
-                    style={{ width: `${data?.tierBreakdown?.free?.percentage ?? 0}%` }}
-                  ></div>
-                </div>
-              </div>
+              {PLAN_IDS.map((id) => {
+                const tier = data?.tierBreakdown?.[id];
+                const priced = (PLANS[id].priceMonthlyEgp ?? 0) > 0;
+                return (
+                  <div key={id} className="space-y-1 pt-1">
+                    <div className="flex justify-between font-semibold">
+                      <span className="text-text-dark/70 dark:text-light-mint/70">
+                        {PLANS[id].name.en} ({formatPlanPrice(id)}{priced ? '/mo' : ''})
+                      </span>
+                      <span className="font-mono text-deep-teal dark:text-white">
+                        {tier?.count ?? 0} {id === 'enterprise' ? 'accounts' : 'teachers'} ({tier?.percentage ?? 0}%)
+                      </span>
+                    </div>
+                    <div className="h-2 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
+                      <div className="h-full bg-primary-teal transition-all duration-500" style={{ width: `${tier?.percentage ?? 0}%` }}></div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

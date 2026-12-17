@@ -2,9 +2,18 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { ADMIN_SESSION_COOKIE, verifyAdminSession } from '@/lib/adminSession';
+import {
+  AI_COST_PER_SESSION_ESTIMATE_USD,
+  PLAN_IDS,
+  monthlyPriceEgpForEstimate,
+  monthlyPriceUsdForEstimate,
+  normalizePlan,
+  type PlanId,
+} from '@/lib/plans';
 
-// TODO: Update with finalized plan prices before production launch.
-// Current placeholder pricing: free = $0, basic = $15, pro = $29 per month.
+// Plan prices (EGP, with their approximate USD value) and the per-session AI cost estimate (USD)
+// come from lib/plans.ts. Everything here is an ESTIMATE from assigned plans, not actual payments.
+// USD figures use each plan's approximate USD price so revenue and AI cost share one currency.
 
 export const dynamic = 'force-dynamic';
 
@@ -27,41 +36,39 @@ export async function GET() {
 
     if (teachersErr) throw teachersErr;
 
-    const PLAN_PRICES: Record<string, number> = {
-      free: 0,
-      basic: 15,
-      pro: 29,
-    };
-
-    let proCount = 0;
-    let basicCount = 0;
-    let freeCount = 0;
+    const counts = Object.fromEntries(PLAN_IDS.map((id) => [id, 0])) as Record<PlanId, number>;
     let activePaidCount = 0;
     let estimatedMrr = 0;
+    let estimatedMrrEgp = 0;
 
     (teachers || []).forEach((t) => {
-      const planKey = (t.plan || 'free').toLowerCase();
-      if (planKey === 'pro') proCount++;
-      else if (planKey === 'basic') basicCount++;
-      else freeCount++;
+      const planKey = normalizePlan(t.plan);
+      counts[planKey]++;
 
-      if (t.status === 'active' && PLAN_PRICES[planKey]) {
+      const price = monthlyPriceUsdForEstimate(planKey);
+      if (t.status === 'active' && price > 0) {
         activePaidCount++;
-        estimatedMrr += PLAN_PRICES[planKey];
+        estimatedMrr += price;
+        estimatedMrrEgp += monthlyPriceEgpForEstimate(planKey);
       }
     });
 
     const totalTeachers = (teachers || []).length;
-    const proPct = totalTeachers > 0 ? Math.round((proCount / totalTeachers) * 100) : 0;
-    const basicPct = totalTeachers > 0 ? Math.round((basicCount / totalTeachers) * 100) : 0;
-    const freePct = totalTeachers > 0 ? Math.max(0, 100 - proPct - basicPct) : 0;
-
-    const proRevenue = proCount * PLAN_PRICES.pro;
-    const basicRevenue = basicCount * PLAN_PRICES.basic;
-    const freeRevenue = 0;
+    const tierBreakdown = Object.fromEntries(
+      PLAN_IDS.map((id) => [
+        id,
+        {
+          count: counts[id],
+          percentage: totalTeachers > 0 ? Math.round((counts[id] / totalTeachers) * 100) : 0,
+          monthlyRevenue: counts[id] * monthlyPriceUsdForEstimate(id),
+          monthlyRevenueEgp: counts[id] * monthlyPriceEgpForEstimate(id),
+        },
+      ]),
+    ) as Record<PlanId, { count: number; percentage: number; monthlyRevenue: number; monthlyRevenueEgp: number }>;
 
     // 2. Query completed student_sessions to estimate AI operating cost
-    // Baseline AI cost per oral exam session (Deepgram STT + Gemini Evaluation) = ~$0.42
+    // (planning estimate per session: AI_COST_PER_SESSION_ESTIMATE_USD in lib/plans.ts).
+    // Counts every completed session, MCQ and essay included, so it is an upper bound.
     const { count: completedSessionsCount, error: sessionErr } = await supabaseAdmin
       .from('student_sessions')
       .select('*', { count: 'exact', head: true })
@@ -70,8 +77,7 @@ export async function GET() {
     if (sessionErr) throw sessionErr;
 
     const totalCompleted = completedSessionsCount || 0;
-    const AI_COST_PER_SESSION = 0.42;
-    const estimatedAiCost = Math.round(totalCompleted * AI_COST_PER_SESSION * 100) / 100;
+    const estimatedAiCost = Math.round(totalCompleted * AI_COST_PER_SESSION_ESTIMATE_USD * 100) / 100;
     const netProfit = Math.round((estimatedMrr - estimatedAiCost) * 100) / 100;
     const profitMarginPct = estimatedMrr > 0 ? Math.round((netProfit / estimatedMrr) * 100) : 0;
     const arpu = totalTeachers > 0 ? Math.round((estimatedMrr / totalTeachers) * 100) / 100 : 0;
@@ -81,24 +87,21 @@ export async function GET() {
         totalTeachers,
         activePaidCount,
         mrr: estimatedMrr,
-        mrrLabel: 'Estimated (pricing not finalized)',
+        mrrEgp: estimatedMrrEgp,
+        mrrLabel: 'Estimated from assigned plans, not actual payments (USD = approximate plan price)',
         arr: estimatedMrr * 12,
         arpu,
         aiOperatingCost: {
           totalCompletedSessions: totalCompleted,
-          costPerSession: AI_COST_PER_SESSION,
+          costPerSession: AI_COST_PER_SESSION_ESTIMATE_USD,
           estimatedTotalCost: estimatedAiCost,
-          label: 'Estimated AI cost ($0.42/session), not exact billing',
+          label: `ESTIMATE: ~$${AI_COST_PER_SESSION_ESTIMATE_USD} per session (typical Deepgram + Gemini cost), not exact billing. Counts all completed sessions, so it is an upper bound.`,
         },
         netMetrics: {
           netMonthlyProfit: netProfit,
           profitMarginPct,
         },
-        tierBreakdown: {
-          pro: { count: proCount, percentage: proPct, monthlyRevenue: proRevenue },
-          basic: { count: basicCount, percentage: basicPct, monthlyRevenue: basicRevenue },
-          free: { count: freeCount, percentage: freePct, monthlyRevenue: freeRevenue },
-        },
+        tierBreakdown,
       },
       {
         headers: { 'Cache-Control': 'no-store, max-age=0' },
